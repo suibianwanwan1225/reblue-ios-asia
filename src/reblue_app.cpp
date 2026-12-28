@@ -52,7 +52,7 @@
 #include "core/logging.h"
 #include "core/settings_migration.h"
 #include "engine/engine.h"
-#include "generated/reblue_init.h"
+#include "reblue_init.h"
 #include "gpu/gpu.h"
 #include "installer/installer.h"
 #include "platform/platform.h"

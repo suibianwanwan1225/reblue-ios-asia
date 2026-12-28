@@ -6,17 +6,30 @@
 
 ## 已有依据
 
-- [x] Windows 工具链独立测试和主线 CMake 配置通过。尚未完成游戏代码生成、编译或启动。
+- [x] Windows 工具链独立测试和主线 CMake 配置通过。单独 Asia 已生成代码并编译为目标文件。尚未验收菜单。
 - [x] 三盘 GOD/SVOD 共 118 块均可读，盘号正确，程序版本均匹配主线 Asia。配置声明 TW，默认 US。未验证实际字形和菜单。
 - [x] 旧 iOS 版 209 个函数内挂接点有 178 个唯一候选。其余 31 个来自渲染改动，不能据此推算完成度。独立内存探针通过，不代表正式应用已具备所需签名权限或内存预算。
 
-## 1. 先验证构建前提（Windows，下一项工作）
+## 1. 验证构建前提
 
-- [ ] 以主线 v1.6.0（7b17f92）和 ReXGlue 0.15.0 为对照。核查 reblue_manifest.toml、构建脚本与安装器各自需要的输入。分别记录 Global 和 Asia 入口是否必需，验证仅有 Asia 时能否生成和链接。三盘识别通过不等于生成器能直接读取 GOD。
+- [x] 主线 v1.6.0（7b17f92）和 ReXGlue 0.15.0：默认清单因缺少 assets/default.xex 失败。单独 Asia 清单生成 227 个文件，生成头中仅有 Asia，reblue_asia_recompiled 编译通过。无需 Global 输入。
+- [x] 仅用程序入口时工具返回成功但着色器缓存为零。第一盘 pack/!necessity.ipk 中 152 个 .vso/.pso 文件对应 142 个不同编号，生成缓存与项目清单的编号集合相等。Asia 构建现在会拒绝缺项缓存。
+- [x] Windows x64 Release 的 reblue 目标已链接出 reblue.exe，并复制运行库。此项不证明游戏已启动，也不证明 iOS 可以运行。
 - [ ] 在独立工作树复核 [旧 iOS 版](https://github.com/n-elnouby/re-bluedragon/blob/d75617ad7ccb855906d6859adcc6a58946fc2105/docs/IOS.md) 的 SDK（e331c22）、plume、MoltenVK 与 SDL 版本。验证旧工具能读单入口清单；不要直接套用主线双入口配置。
 - [ ] 提前确认可用的 macOS/Xcode 构建环境，以及签名描述文件对扩展虚拟地址和提高内存限制两项权限的支持。缺少环境或权限时单列阻塞项，继续电脑端验证，不提前要求手机调试。
 
 **交付：** 两套工具的版本、最小输入、生成结果和第一条失败原因。主线若要求 Global，先记为主线限制，不据此要求补盘。
+
+### Windows 复现
+
+使用已加载 MSVC、Clang、CMake、Ninja、vcpkg 和 ReXGlue 0.15.0 的终端。将本地亚洲版入口放在 assets/asia/default.xex，着色器放在 assets/asia/shaders/。这些是构建输入，运行时的三盘数据需另行安装。不要提交 assets 或生成文件。
+
+```sh
+cmake --preset win-amd64-release -B out/build/win-asia -DREBLUE_ASIA_ONLY=ON -DREBLUE_PCH=OFF
+cmake --build out/build/win-asia --target reblue -j 6
+```
+
+已预装依赖的本机在配置时另传 VCPKG_INSTALLED_DIR 并关闭 VCPKG_MANIFEST_INSTALL。默认 OFF 保留原双版本清单。SDK 按项目名读取清单，故单独用 reblue_asia_manifest.toml 和 out/asia/generated；升级 SDK 或变更 Asia 配置时同步核对两份清单。
 
 ## 2. 选定一条路线
 

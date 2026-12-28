@@ -10,7 +10,7 @@
  *              All rights reserved.
  * @license     BSD 3-Clause - see LICENSE
  */
-#include "generated/reblue_init.h"
+#include "reblue_init.h"
 
 #include <algorithm>
 #include <atomic>

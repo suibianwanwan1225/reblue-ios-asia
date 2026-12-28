@@ -52,7 +52,13 @@ if(REXSDK_DIR)
 else()
     find_package(rexglue 0.15.0 REQUIRED CONFIG)
 endif()
-rexglue_project(reblue)
+option(REBLUE_ASIA_ONLY "Build only the Asian release" OFF)
+if(REBLUE_ASIA_ONLY)
+    rexglue_project(reblue_asia OUTPUT_DIR out/asia/generated)
+else()
+    rexglue_project(reblue)
+endif()
+get_property(reblue_codegen_project GLOBAL PROPERTY REXGLUE_PROJECT_NAME)
 if(WIN32)
     find_package(directx-dxc CONFIG REQUIRED)
 endif()
@@ -276,9 +282,9 @@ endforeach()
 # link, from the first configure after codegen has run. The SDK headers include
 # tracy/Tracy.hpp when zones are on, so these objects take the headers and the
 # profiling define the exes compile with.
-if(TARGET reblue_recompiled)
-    reblue_apply_includes_and_profiling(reblue_recompiled)
-    target_link_libraries(reblue_recompiled PRIVATE
+if(TARGET ${reblue_codegen_project}_recompiled)
+    reblue_apply_includes_and_profiling(${reblue_codegen_project}_recompiled)
+    target_link_libraries(${reblue_codegen_project}_recompiled PRIVATE
         $<${REBLUE_PROFILING_ON}:rex::TracyClient>)
 endif()
 

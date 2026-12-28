@@ -22,7 +22,21 @@ function(reblue_shader_cache)
         DEPENDS ${ARG_RECOMP_TARGET} "${ARG_INCLUDE_FILE}" ${shader_inputs}
         COMMENT "Recompiling Xenos shaders from ${ARG_INPUT_DIR}"
         USES_TERMINAL VERBATIM)
-    add_custom_target(reblue_shader_cache_gen DEPENDS "${ARG_OUTPUT_CPP}")
+    set(cache_ready "${ARG_OUTPUT_CPP}")
+    if(REBLUE_ASIA_ONLY)
+        # XenosRecomp can succeed with zero shaders when only the XEX is present.
+        set(cache_ready "${ARG_OUTPUT_CPP}.verified")
+        set(check_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/verify_asia_shaders.cmake")
+        set(hash_list "${PROJECT_SOURCE_DIR}/tools/shader_cache/shader_hashes.csv")
+        add_custom_command(
+            OUTPUT "${cache_ready}"
+            COMMAND ${CMAKE_COMMAND} "-DSHADER_CPP=${ARG_OUTPUT_CPP}"
+                    "-DHASH_LIST=${hash_list}" -P "${check_script}"
+            COMMAND ${CMAKE_COMMAND} -E touch "${cache_ready}"
+            DEPENDS "${ARG_OUTPUT_CPP}" "${check_script}" "${hash_list}"
+            VERBATIM)
+    endif()
+    add_custom_target(reblue_shader_cache_gen DEPENDS "${cache_ready}")
 
     set(REBLUE_HLSL_DUMP_DIR "${CMAKE_BINARY_DIR}/hlsl_dump" CACHE PATH
         "Directory reblue_shader_hlsl_dump writes recompiled HLSL into")

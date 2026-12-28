@@ -1,0 +1,25 @@
+out_directory_path = "out/asia/generated"
+
+skip_lr = true
+ctr_as_local = true
+xer_as_local = true
+cr_as_local = true
+reserved_as_local = true
+non_volatile_as_local = true
+non_argument_as_local = true
+forward_stack_stores = true
+
+[project]
+sdk_version = "0.15.0"
+name = "reblue"
+hook_sources = ["src"]
+
+[variant.asia.entrypoint]
+file_path = "assets/asia/default.xex"
+includes = [
+  "config/asia/functions.toml",
+  "config/asia/shim.toml",
+  "config/asia/addresses.toml",
+]
+setjmp_address = 0x826C5C60
+longjmp_address = 0x826C5A10
