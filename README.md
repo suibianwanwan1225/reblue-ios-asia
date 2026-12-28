@@ -1,3 +1,7 @@
+> **亚洲版 iOS 开发入口**：[换机与开发文档](DEVELOPMENT.md) · [里程碑与验收记录](docs/IOS_ASIA_PLAN.md)
+>
+> 默认开发分支为 `dev/ios-asia`。下方为上游桌面项目说明，下载链接不是本分支的 iOS 安装包。
+
 <h1 align="center">
   <img width="1480" height="662" alt="Untitled-1" src="https://github.com/user-attachments/assets/1779fdfd-bc3a-416d-8b6c-38874d8eae93" />
   <a href="https://discord.gg/92MCyYDpuY">

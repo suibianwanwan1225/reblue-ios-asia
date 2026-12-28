@@ -1,0 +1,55 @@
+# re:Blue 亚洲版 iOS 开发交接
+
+**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。当前能运行的是 Windows 版。iOS 已有代码，尚未通过苹果端编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+
+## 换电脑
+
+先用有权限的 GitHub 账号登录，使用 Git 和公开子模块的 HTTPS 地址：
+
+```sh
+git clone --recurse-submodules --branch dev/ios-asia https://github.com/suibianwanwan1225/reblue-ios-asia.git
+cd reblue-ios-asia
+git status -sb
+git submodule status --recursive
+```
+
+已有副本时先保存本机改动，然后执行：
+
+```sh
+git switch dev/ios-asia
+git pull --ff-only origin dev/ios-asia
+git submodule update --init --recursive
+```
+
+子模块状态行首的减号表示未初始化，加号表示版本不符。只向个人仓库 origin 推送：`git push origin dev/ios-asia`。main 保留上游 v1.6.0 基线 7b17f92，reference/ios-port 保留旧端 d75617a，仅作对照。新电脑不需要配置原作者的远端。
+
+**只带源码就能做**：阅读和修改平台代码、整理 SDK 差异、补翻译、核对手柄输入链路。克隆不会得到本机编译器、游戏数据或可运行程序。构建前另备本地输入，不要把整套工作目录上传。
+
+## 下一步，按顺序
+
+1. 在 macOS/Xcode 上验证 ReXGlue 0.15 的 iOS arm64 运行库。对照旧 SDK e331c22 和 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610)，优先检查虚拟地址、线程切换、SDL UIKit 窗口。旧版基于不同 SDK，不能直接替换主线。先做不含游戏数据的最小链接测试。
+2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，解决 MoltenVK、SDL、SDK 动态库嵌入、加载路径和签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
+3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
+4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
+
+## 构建边界
+
+Windows 已验证环境：VS 2022 Build Tools、Windows SDK 10.0.26100、Clang 22.1.8、CMake 4.2.3、Ninja 1.13.2、ReXGlue 0.15.0 和仓库固定的 vcpkg 基线。使用配置好编译器、VCPKG_ROOT、CMAKE_PREFIX_PATH 的终端。需要本地 assets/asia/default.xex 和 assets/asia/shaders/ 下的 .vso、.pso，不能直接把 GOD 容器当作生成器输入。
+
+```sh
+cmake --preset win-amd64-release -B out/build/win-asia -DREBLUE_ASIA_ONLY=ON -DREBLUE_PCH=OFF
+cmake --build out/build/win-asia --target reblue_ios_inputs reblue -j 5
+```
+
+Windows 仅用 1280×720 窗口测试。在测试配置的 [ui] 节设置 fullscreen=false、fullscreen_exclusive=false、window_width=1280、window_height=720；[bd] 节设置 language="tw"。运行时另需已安装的数据目录。不要把别的电脑的绝对路径写进源码。
+
+iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 shader_cache.cpp、21 个 SPIR-V 头。REBLUE_IOS_INPUTS 指向主机构建的 generated 目录。默认 REBLUE_IOS_GAME_DIR 指向已安装的 game 目录；仅开发小包用 REBLUE_IOS_EXTERNAL_GAME=ON。换模式用新构建目录。以上为输入约定，尚非验证通过的 Xcode 构建流程。
+
+## 进度记录
+
+| 版本 | 实测 | 未验证 |
+| --- | --- | --- |
+| d0da8dd / c596011 | 单 Asia 构建、142 个着色器编号一致，Windows 进入「新遊戲」和设置页 | 完整中文、重启返回流程 |
+| b772b89 | 主机生成目标、Windows 回归编译、6049 个资源路径、缺文件检查 | Objective-C++ 编译、手机渲染、安装和输入 |
+
+每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
