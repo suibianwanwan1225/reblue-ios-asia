@@ -101,6 +101,10 @@ void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
 #endif
 
 bool ReblueApp::PrepareSetup() {
+#ifdef REBLUE_PLATFORM_IOS
+  // OnInit validated the game directory. No desktop install record is needed.
+  return false;
+#else
   const bool user_supplied_path = GetCommandLine().Has("game_data_root");
 
   if (user_supplied_path) {
@@ -206,6 +210,7 @@ bool ReblueApp::PrepareSetup() {
       "or pass the installed game directory as the first argument.");
   rex::app::RequestShutdown(1);
   return false;
+#endif
 #endif
 }
 

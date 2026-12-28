@@ -23,7 +23,11 @@
 
 namespace bd::platform {
 
-#if REX_PLATFORM_WIN32
+#if defined(REBLUE_PLATFORM_IOS)
+
+// ToRenderWindow is implemented in ios_window.mm using SDL's UIKit window.
+
+#elif REX_PLATFORM_WIN32
 
 std::optional<plume::RenderWindow>
 ToRenderWindow(const rex::NativeWindow &native) {

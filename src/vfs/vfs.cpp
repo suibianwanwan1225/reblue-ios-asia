@@ -26,11 +26,12 @@ std::filesystem::path PackIndexPath(const std::filesystem::path &cache_root) {
 
 } // namespace
 
-Paths::Paths(std::filesystem::path game_root, std::filesystem::path profile)
-    : install_(game_root.empty()
-                   ? std::filesystem::path{}
-                   : std::filesystem::absolute(game_root).parent_path()),
+Paths::Paths(std::filesystem::path game_root, std::filesystem::path profile,
+             std::filesystem::path writable_root)
+    : install_(std::move(writable_root)),
       game_(std::move(game_root)), profile_(std::move(profile)) {
+  if (install_.empty() && !game_.empty())
+    install_ = std::filesystem::absolute(game_).parent_path();
   if (!install_.empty()) {
     mods_ = install_ / "mods";
     scripts_ = install_ / "scripts";
@@ -66,8 +67,9 @@ VFS &VFS::Get() {
 }
 
 void VFS::Init(const std::filesystem::path &game_root,
-               const std::filesystem::path &cache_root) {
-  paths_ = vfs::Paths(game_root, paths_.Profile());
+               const std::filesystem::path &cache_root,
+               const std::filesystem::path &writable_root) {
+  paths_ = vfs::Paths(game_root, paths_.Profile(), writable_root);
   REXBD_INFO("vfs install root {}", paths_.Install().string());
   files_.SetDiscRoot(paths_.Game());
   dlc_.Init(paths_.DLC());
@@ -106,7 +108,7 @@ void VFS::RebuildPackIndex(const std::filesystem::path &game_root,
 }
 
 void VFS::SetProfile(const std::filesystem::path &profile) {
-  paths_ = vfs::Paths(paths_.Game(), profile);
+  paths_ = vfs::Paths(paths_.Game(), profile, paths_.Install());
   // Both catalogs' enable flags depend on the profile, which Init does not
   // have, so these are each tree's one scan, not a re-sync of an earlier one.
   dlc_.SetProfile(paths_.Profile());

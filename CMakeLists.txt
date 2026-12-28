@@ -11,6 +11,14 @@ option(REBLUE_BUILD_INSTALLER "Build the built-in first-run disc installer" ON)
 option(REBLUE_PSO_CAP "Compile in the PSO predictor miss capture" OFF)
 option(REBLUE_PROFILING "Compile in Tracy zones (never in Release)" ON)
 option(REBLUE_PCH "Precompile the hot shared headers" ON)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    enable_language(OBJCXX)
+    set(REBLUE_BUILD_INSTALLER OFF)
+    set(REBLUE_PROFILING OFF)
+    set(REBLUE_PCH OFF)
+    set(REBLUE_ASIA_ONLY ON)
+    set(REBLUE_IOS_BUNDLE_ID "local.reblue.asia" CACHE STRING "iOS application ID")
+endif()
 
 set(REBLUE_TARGETS reblue)
 set(REBLUE_D3D12_TARGETS "")
@@ -53,7 +61,9 @@ else()
     find_package(rexglue 0.15.0 REQUIRED CONFIG)
 endif()
 option(REBLUE_ASIA_ONLY "Build only the Asian release" OFF)
-if(REBLUE_ASIA_ONLY)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    include(cmake/ios_inputs.cmake)
+elseif(REBLUE_ASIA_ONLY)
     rexglue_project(reblue_asia OUTPUT_DIR out/asia/generated)
 else()
     rexglue_project(reblue)
@@ -195,7 +205,7 @@ endif()
 # The update check speaks HTTPS: WinHTTP on Windows, libcurl elsewhere. Only
 # the headers are a build dependency, since http.cpp dlopens the library. A
 # build with no endpoint to ask may go without them.
-if(NOT WIN32)
+if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     find_package(CURL QUIET)
     if(NOT CURL_FOUND)
         if(REBLUE_UPDATE_BASE)
@@ -269,7 +279,12 @@ foreach(target IN LISTS REBLUE_TARGETS)
         target_sources(${target} PRIVATE res/windows/reblue.rc res/windows/reblue.manifest)
     endif()
 
-    rexglue_setup_target(${target} EXCLUDE ${reblue_sdk_excluded})
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        # The SDK's Apple staging step copies the desktop Vulkan loader.
+        rexglue_setup_target(${target} NO_COPY)
+    else()
+        rexglue_setup_target(${target} EXCLUDE ${reblue_sdk_excluded})
+    endif()
 
     target_link_libraries(${target} PRIVATE ${REBLUE_MODULE_TARGETS} reblue_generated)
     if(WIN32)
@@ -290,7 +305,22 @@ endif()
 
 # The build produces the finished reblue.app, and every file staged beside the
 # exe goes to Contents/MacOS. Packaging signs and zips the bundle as it is.
-if(APPLE)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(reblue PRIVATE src/platform/ios_documents.mm src/platform/ios_window.mm)
+    target_compile_definitions(reblue_platform PRIVATE REBLUE_PLATFORM_IOS=1)
+    target_compile_definitions(reblue PRIVATE REBLUE_PLATFORM_IOS=1 REBLUE_MVK)
+    include(cmake/ios_game.cmake)
+    reblue_ios_game(reblue)
+    set_target_properties(reblue PROPERTIES
+        OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES
+        MACOSX_BUNDLE ON
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/res/ios/Info.plist.in"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "${REBLUE_IOS_BUNDLE_ID}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        INSTALL_RPATH "@executable_path/Frameworks"
+        BUILD_WITH_INSTALL_RPATH ON)
+elseif(APPLE)
     set(icon_source "${CMAKE_CURRENT_BINARY_DIR}/reblue-icon-source.png")
     set(iconset "${CMAKE_CURRENT_BINARY_DIR}/reblue.iconset")
     set(icns "${CMAKE_CURRENT_BINARY_DIR}/reblue.icns")
@@ -364,6 +394,12 @@ foreach(target IN LISTS REBLUE_VULKAN_TARGETS)
         # vulkan-1.dll through volk, so this backend needs no extra libraries. The
         # D3D12 and Vulkan exes coexist in one install, so rename this one.
         set_target_properties(${target} PROPERTIES OUTPUT_NAME reblue_vk)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        target_link_libraries(${target} PRIVATE
+            "-framework UIKit" "-framework Foundation" "-framework QuartzCore"
+            "-framework Metal" "-framework IOSurface" "-framework CoreGraphics"
+            "-framework GameController" "-framework CoreHaptics"
+            "-framework AVFoundation" "-framework AudioToolbox" "-framework CoreAudio")
     elseif(APPLE)
         # plume builds VK_EXT_metal_surface straight off the CAMetalLayer and
         # reaches libMoltenVK/libvulkan through volk, so no find_package(Vulkan)
@@ -392,7 +428,10 @@ endforeach()
 set(reblue_program_files "$<TARGET_FILE_NAME:reblue>")
 # SDL controller mappings, reached through the hid.sdl.mappings_file setting.
 set(controller_db "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/gamecontrollerdb/gamecontrollerdb.txt")
-if(APPLE)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(reblue PRIVATE "${controller_db}")
+    set_source_files_properties("${controller_db}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+elseif(APPLE)
     # codesign takes every file in Contents/MacOS for code, so the data file
     # sits in Resources and Contents/MacOS links to it.
     target_sources(reblue PRIVATE "${controller_db}")

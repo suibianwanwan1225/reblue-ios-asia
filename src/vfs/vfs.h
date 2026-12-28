@@ -32,7 +32,8 @@ public:
 
   // A game tree at any path, its parent taken as the install root, and
   // 'profile' as the profile folder.
-  Paths(std::filesystem::path game_root, std::filesystem::path profile);
+  Paths(std::filesystem::path game_root, std::filesystem::path profile,
+        std::filesystem::path writable_root = {});
 
   // The layout under 'install'. The profile folder is profiles/<profile>, the
   // name passed through SanitizeFolderName the way the boot resolves it, and
@@ -67,7 +68,8 @@ public:
   // 'cache_root' so later runs skip that. Content packs live under that root
   // too.
   void Init(const std::filesystem::path &game_root,
-            const std::filesystem::path &cache_root);
+            const std::filesystem::path &cache_root,
+            const std::filesystem::path &writable_root = {});
 
   // Writes that same index for a tree the installer has just laid down, while
   // the archives it reads are still the ones the OS cache is holding, so the

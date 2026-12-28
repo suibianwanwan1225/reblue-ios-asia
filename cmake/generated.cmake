@@ -29,6 +29,12 @@ foreach(shader IN ITEMS bd_pe_ps_brightpass_clamp bd_pe_ps_ms_bright_clamp)
     reblue_host_shader(${shader} ps_6_0 -D REBLUE_RECOMP)
 endforeach()
 
+if(REBLUE_ASIA_ONLY AND REBLUE_VULKAN_TARGETS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    get_property(spirv_headers GLOBAL PROPERTY REBLUE_HOST_SPIRV)
+    add_custom_target(reblue_ios_inputs DEPENDS ${spirv_headers})
+    add_dependencies(reblue_ios_inputs reblue_asia_codegen reblue_shader_cache_gen)
+endif()
+
 if(REBLUE_BUILD_INSTALLER)
     set(embed_skip "")
 else()

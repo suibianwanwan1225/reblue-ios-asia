@@ -11,6 +11,14 @@ function(reblue_shader_cache)
 
     cmake_path(GET ARG_OUTPUT_CPP PARENT_PATH output_dir)
     file(MAKE_DIRECTORY "${output_dir}")
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        configure_file("${REBLUE_IOS_INPUTS}/shader_cache.cpp" "${ARG_OUTPUT_CPP}" COPYONLY)
+        set(SHADER_CPP "${ARG_OUTPUT_CPP}")
+        set(HASH_LIST "${PROJECT_SOURCE_DIR}/tools/shader_cache/shader_hashes.csv")
+        include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/verify_asia_shaders.cmake")
+        add_custom_target(reblue_shader_cache_gen DEPENDS "${ARG_OUTPUT_CPP}")
+        return()
+    endif()
 
     file(GLOB_RECURSE shader_inputs CONFIGURE_DEPENDS
         "${ARG_INPUT_DIR}/*.vso" "${ARG_INPUT_DIR}/*.pso" "${ARG_INPUT_DIR}/*.xex")

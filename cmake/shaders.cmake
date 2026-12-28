@@ -1,7 +1,7 @@
 # DIRECTX_DXC_TOOL is a plain path from vcpkg on Windows and a two-element
 # "LD_LIBRARY_PATH=...;<dxc>" list from the vendored dxc-bin elsewhere, which
 # works because Ninja runs commands through /bin/sh.
-if(NOT REBLUE_DXC)
+if(NOT REBLUE_DXC AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     if(DIRECTX_DXC_TOOL)
         set(REBLUE_DXC "${DIRECTX_DXC_TOOL}" CACHE STRING "dxc compiler command" FORCE)
     else()
@@ -36,6 +36,14 @@ function(reblue_host_shader STEM PROFILE)
         endif()
 
         set(out "${REBLUE_GEN_DIR}/src/gpu/shaders/hlsl/${STEM}.hlsl.${ext}.h")
+        if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+            configure_file("${REBLUE_IOS_INPUTS}/src/gpu/shaders/hlsl/${STEM}.hlsl.${ext}.h"
+                           "${out}" COPYONLY)
+            continue()
+        endif()
+        if(ext STREQUAL "spirv")
+            set_property(GLOBAL APPEND PROPERTY REBLUE_HOST_SPIRV "${out}")
+        endif()
         add_custom_command(
             OUTPUT "${out}"
             COMMAND ${REBLUE_DXC}

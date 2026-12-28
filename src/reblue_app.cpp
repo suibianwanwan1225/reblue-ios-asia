@@ -55,6 +55,10 @@
 #include "reblue_init.h"
 #include "gpu/gpu.h"
 #include "installer/installer.h"
+#ifdef REBLUE_PLATFORM_IOS
+#include "platform/ios_documents.h"
+#include "platform/ios_window.h"
+#endif
 #include "platform/platform.h"
 #include "vfs/vfs.h"
 
@@ -122,6 +126,13 @@ rex::Result<i32> ReblueApp::OnToolAction(const rex::CLIActionHit &hit) {
 // and the command line are applied, so every setting reads its final value
 // here.
 rex::Result<void> ReblueApp::OnInit() {
+#ifdef REBLUE_PLATFORM_IOS
+  // Check before RepairLanguages can change a partially copied game tree.
+  const auto game = GetTitleRuntime().GetTitlePaths().game_root.Get();
+  if (auto error = bd::platform::ios::CheckGame(game, REBLUE_IOS_BUNDLED_GAME);
+      !error.empty())
+    return rex::Err<void>(rex::ErrorCategory::kConfig, error);
+#endif
   if (!location_warning_.empty())
     GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue",
                         location_warning_);
@@ -167,7 +178,9 @@ rex::Result<void> ReblueApp::OnInit() {
   ui.ShowOverlay("pause", true);
   ui.ShowOverlay("perf", true);
   bd::ui::DevPanel::Init();
+#ifndef REBLUE_PLATFORM_IOS
   (void)ui.GetSettings().aspect_ratio.Set(bd::gpu::Output::ConfiguredWindowAspect());
+#endif
   ui_listener_guard_ = ui.AddEventListener(*this);
   update_offer_.Init(ui);
   return rex::Ok();
@@ -178,7 +191,9 @@ rex::Result<void> ReblueApp::OnInit() {
 void ReblueApp::ApplyLaunchSettings() {
   language_ =
       bd::platform::UserLanguage::FromSetting(bd::cvars::Get().language.Get());
+#ifndef REBLUE_PLATFORM_IOS
   RepairLanguages();
+#endif
   auto &user_language = GetTitleRuntime().GetKernelSettings().user_language;
   if (auto set = user_language.Set(language_.xLanguage); !set)
     REXBD_WARN("{}", set.error().message);
@@ -269,10 +284,20 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
         !set)
       REXBD_WARN("default {} not applied: {}", name, set.error().message);
   };
+#ifdef REBLUE_PLATFORM_IOS
+  const auto documents = bd::platform::ios::DocumentsDirectory();
+  if (auto error = bd::platform::ios::PrepareStorage(documents); !error.empty())
+    return rex::Err<void>(rex::ErrorCategory::kConfig, error);
+  bd::platform::ios::ExcludeGameDataFromBackup(documents);
+  title("app.root", documents.string());
+  title("bd.language", "tw");
+  title("bd.update_check", "false");
+#else
   title("app.single_instance", "reblue");
+#endif
   // Blue Dragon is single player and polls title user 0, so every pad drives it.
   title("hid.shared_pads", "true");
-#if REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC || defined(REBLUE_PLATFORM_IOS)
   title("hid.sdl.mappings_file",
         (rex::platform::GetExecutableFolder() / "gamecontrollerdb.txt").string());
 #else
@@ -365,11 +390,19 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
     return rex::Ok();
   bd::SettingsMigration::RewriteFile(config_file);
 
+#ifdef REBLUE_PLATFORM_IOS
+  const auto data = REBLUE_IOS_BUNDLED_GAME
+                        ? bd::platform::ios::BundleDirectory() : documents;
+  if (data.empty())
+    return rex::Err<void>(rex::ErrorCategory::kConfig, "無法開啟應用程式資源。");
+  const std::optional<EarlyInstall> install = EarlyInstall{documents, data / "game"};
+#else
   const std::filesystem::path game_root_arg(
       args.Get("game_data_root").value_or(""));
   const auto install = EarlyInstall::Find(game_root_arg);
   if (!install)
     return rex::Ok(); // fresh install: the installer restarts into the profile
+#endif
 
   install_root_ = install->root;
   bd::SetAppRoot(install_root_);
@@ -404,7 +437,9 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   }
 #endif
 
-#if !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
+#if defined(REBLUE_PLATFORM_IOS)
+  // The signed bundle is read-only. Only iOS may replace the executable.
+#elif !REX_PLATFORM_WIN32 && !REX_PLATFORM_MAC
   bd::platform::Updates::ClearReplaced(install_root_);
 #else
   // A build-dir exe run against this install is not part of it, so swapping
@@ -435,7 +470,7 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
           profile_root.string());
 
   bd::vfs::VFS::Get().Init(title.GetTitlePaths().game_root.Get(),
-                           REX_PATHS().cache_root.Get());
+                           REX_PATHS().cache_root.Get(), install_root_);
   bd::vfs::VFS::Get().SetProfile(profile_root);
 
   // Arms the channel watch. The check itself runs at the title, ahead of
@@ -479,7 +514,9 @@ bool ReblueApp::CreateDevice() {
   if (!bd::gpu::Video::CreateHostDevice(*native, width, height))
     return false;
   InstallOverlayDrawHook();
+#ifndef REBLUE_PLATFORM_IOS
   ui.RaiseWindow();
+#endif
   return true;
 }
 
@@ -572,5 +609,8 @@ void ReblueApp::OnShutdown() {
   bd::vfs::VFS::Get().Log().Shutdown();
   bd::gpu::Video::BeginShutdown();
   bd::gpu::Video::Shutdown();
+#ifdef REBLUE_PLATFORM_IOS
+  bd::platform::ios::ReleaseMetalView();
+#endif
   bd::gpu::HostHeap::Get().Shutdown();
 }
