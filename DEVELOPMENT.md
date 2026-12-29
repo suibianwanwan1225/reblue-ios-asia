@@ -18,7 +18,7 @@
 
 ## 换电脑
 
-先用有权限的 GitHub 账号登录，使用 Git 和公开子模块的 HTTPS 地址：
+仓库已公开，克隆无需登录。推送仍需写入权限。使用 Git 和公开子模块的 HTTPS 地址：
 
 ```sh
 git clone --recurse-submodules --branch dev/ios-asia https://github.com/suibianwanwan1225/reblue-ios-asia.git
@@ -80,8 +80,8 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 下一步，按顺序
 
-1. 在 Windows 生成单 Asia 源码、着色器缓存及头文件。现有 GitHub Actions 的平台检查固定使用隔离测试输入，重复运行它不会产出游戏。使用私有的 macOS 构建环境前先确认输入范围和 Actions 额度，不要把原件、存档、日志或签名凭据传到仓库。
-2. 按 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake) 使用同版本的主机生成物和本地 game 目录。当前 Linux 工作区没有亚洲版入口、生成源码或着色器缓存。完整应用构建后另验 SDL、MoltenVK 和 SDK 运行库加载路径、签名与内存权限。
+1. Windows 已预检真实输入。运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip` 可按清单导出编译所需的文件。这个压缩包是私有数据，不要提交、发布或放入公开构建日志。
+2. 在干净的 Apple Silicon 工作区将输入包放到同一路径，运行 `bash tools/ios/build.sh program`。该模式直接编译根工程，选用 REBLUE_IOS_DEFER_GAME，后续在 Windows 将 game 加入应用包再签名。默认检查仍只用隔离占位输入。完整应用需另验运行库加载、签名与内存权限。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
 
@@ -140,5 +140,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [5337a9d](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52456722887) | Xcode 26.3 已编译 reblue_app、title_menu 等正式应用源码，主机测试通过 | iOS 不提供 Lua 的 loslib.c 默认使用的 system。只在此文件启用 LUA_USE_IOS，避免让 liolib.c 选择 popen。设备链接与包内检查待重跑 |
 | [634ff4f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) | 第 14 次检查通过。修正 Lua 后 Xcode 26.3 完成 10 项基础测试、9 项 SDK 主机测试及根工程 iPhoneOS arm64 链接。核对了 14 个 SDK 动态库、11 个模块入口、SDL_RunApp、手柄映射表、Info.plist、MoltenVK 和占位资源，无 shell API 导入 | 使用链接桩，未执行游戏、签名或在设备上启动 |
 | [56281e8](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52465088174) | 第 15 次检查通过。11 项基础测试、15 项 SDK 测试，iPhoneOS arm64 链接、系统日志设置文件和包内依赖检查通过 | 此版本使用旧的单次清理选项。启动自动清理另验，未上机 |
+| [6b8192f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52467897614) | 第 16 次检查通过，12 项基础、15 项 SDK 测试及占位包链接。Windows 真实预检通过：110 个源文件、113 个头文件、142 个着色器编号、21 个 SPIR-V 头及 TW 启动资源 | 还未用真实输入构建 iPhone 程序 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

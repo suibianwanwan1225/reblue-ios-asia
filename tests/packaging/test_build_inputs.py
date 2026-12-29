@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,6 +15,7 @@ SCRIPT = ROOT / "tools/ios/check_build_inputs.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import check_build_inputs as preflight
 import prepare_windows_inputs as windows
+import build_inputs
 
 
 def write(path, content):
@@ -116,6 +118,30 @@ class PreflightTest(unittest.TestCase):
                 target.parent.mkdir(parents=True)
                 src.rename(target)
             windows.prepare(None, 2)
+
+    def test_compiler_transfer_is_allowlisted(self):
+        write(self.code / "asia/codegen.stamp", "local")
+        write(self.shaders / "private.p12", "local")
+        source, dest = self.root / "inputs.zip", self.root / "staged"
+        build_inputs.pack(source, self.code, self.shaders)
+        build_inputs.unpack(source, dest)
+        self.assertEqual(self.manifest.read_bytes(), (dest / "code/sources.cmake").read_bytes())
+        self.assertEqual(self.cache.read_bytes(), (dest / "shaders/shader_cache.cpp").read_bytes())
+        self.assertFalse((dest / "code/asia/codegen.stamp").exists())
+        self.assertFalse((dest / "shaders/private.p12").exists())
+        with self.assertRaisesRegex(ValueError, "已存在"):
+            build_inputs.unpack(source, dest)
+
+    def test_transfer_rejects_unexpected_entries(self):
+        for i, extra in enumerate(("code/../../outside", "shaders/private.p12", "game/default.xex")):
+            source, dest = self.root / f"inputs{i}.zip", self.root / "staged"
+            build_inputs.pack(source, self.code, self.shaders)
+            with zipfile.ZipFile(source, "a") as archive:
+                archive.writestr(extra, "unexpected")
+            with self.assertRaises(ValueError):
+                build_inputs.unpack(source, dest)
+            self.assertFalse(dest.exists())
+            self.assertFalse((self.root / "outside").exists())
 
     def test_windows_configuration_failure_stops_build(self):
         assets = self.root / "assets/asia"

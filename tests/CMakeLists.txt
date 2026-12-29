@@ -24,7 +24,7 @@ else()
     message(STATUS "Skipping Windows input checks (Python 3.9+ unavailable)")
 endif()
 
-foreach(case IN ITEMS bundled external missing empty)
+foreach(case IN ITEMS bundled external deferred conflict missing empty)
     add_test(NAME package.${case} COMMAND "${CMAKE_COMMAND}"
         "-DCASE=${case}" "-DNINJA=${CMAKE_MAKE_PROGRAM}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/packaging/check.cmake")

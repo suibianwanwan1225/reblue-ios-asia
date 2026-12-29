@@ -430,3 +430,6 @@ FodyWeavers.xsd
 *.xex
 *.xexp
 *.ipk
+*.gpg
+asia-inputs*.zip
+reblue-program*.zip

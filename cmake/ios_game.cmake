@@ -1,8 +1,16 @@
 # A private build takes an installed game tree from outside the checkout.
 # A development build can instead read Documents/game to keep the IPA small.
 option(REBLUE_IOS_EXTERNAL_GAME "Import game through Files for development" OFF)
+option(REBLUE_IOS_DEFER_GAME "Add the bundled game on the packaging host before signing" OFF)
 set(REBLUE_IOS_GAME_DIR "" CACHE PATH "Installed Asian game directory (not a disc image)")
 function(reblue_ios_game target)
+    if(REBLUE_IOS_DEFER_GAME)
+        if(REBLUE_IOS_EXTERNAL_GAME OR REBLUE_IOS_GAME_DIR)
+            message(FATAL_ERROR "Deferred packaging cannot use external or pre-bundled data")
+        endif()
+        target_compile_definitions(${target} PRIVATE REBLUE_IOS_BUNDLED_GAME=1)
+        return()
+    endif()
     if(REBLUE_IOS_EXTERNAL_GAME)
         target_compile_definitions(${target} PRIVATE REBLUE_IOS_BUNDLED_GAME=0)
         return()
