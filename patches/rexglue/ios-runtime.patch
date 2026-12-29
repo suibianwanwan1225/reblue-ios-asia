@@ -57,10 +57,18 @@ index 7cb5de8..77a9f04 100644
  add_subdirectory(src/ppc)
  add_subdirectory(src/filesystem)
 diff --git a/include/rex/logging/logger.h b/include/rex/logging/logger.h
-index 6a2464b..29f86e8 100644
+index 6a2464b..66d5e16 100644
 --- a/include/rex/logging/logger.h
 +++ b/include/rex/logging/logger.h
-@@ -230,6 +230,10 @@ class REX_API Logger final : public SettingOwner, public ILogger {
+@@ -14,6 +14,7 @@
+ #include <deque>
+ #include <filesystem>
+ #include <fstream>
++#include <functional>
+ #include <memory>
+ #include <mutex>
+ #include <span>
+@@ -230,6 +231,10 @@ class REX_API Logger final : public SettingOwner, public ILogger {
    REX_SETTING(i64, folder_budget, 0,
                "Bytes of old log files to keep. When 0, the logger keeps all of them",
                Range{0, 9007199254740992.0}, kInitOnly);
@@ -71,6 +79,16 @@ index 6a2464b..29f86e8 100644
    REX_SETTING(std::string, pattern, "%^%Y-%m-%d %H:%M:%S.%e %Q %-10n %j %v%$",
                "Layout of each line, an spdlog pattern with %Q for the level letter and %j for the "
                "thread",
+@@ -247,6 +252,9 @@ class REX_API Logger final : public SettingOwner, public ILogger {
+
+   void Emit(const log::Message& message) override;
+
++  /** Close the current rotating file before cleanup. Replay only new messages on reopen. */
++  [[nodiscard]] Result<void> RestartFile(const std::function<bool()>& prepare);
++
+   struct State;
+
+  private:
 diff --git a/include/rex/platform.h b/include/rex/platform.h
 index 372c886..773552c 100644
 --- a/include/rex/platform.h
@@ -281,7 +299,7 @@ index 56268eb..1bb11d9 100644
 
  void Fiber::Destroy() {
 diff --git a/src/base/logger.cpp b/src/base/logger.cpp
-index e976175..606d8e3 100644
+index e976175..2bade8a 100644
 --- a/src/base/logger.cpp
 +++ b/src/base/logger.cpp
 @@ -16,6 +16,7 @@
@@ -369,6 +387,33 @@ index e976175..606d8e3 100644
          file_error = std::format("log file {} could not be opened", rex::string::PathToUTF8(path));
        }
      }
+@@ -832,6 +879,26 @@ void Logger::Emit(const log::Message& message) {
+   state_->Write(message);
+ }
+
++Result<void> Logger::RestartFile(const std::function<bool()>& prepare) {
++  if (file.Get() && (file_parts.Get() < 2 || !std::filesystem::path(file_name.Get()).is_absolute())) {
++    return Err(ErrorCategory::kConfig, "restart requires a rotating file with an absolute path");
++  }
++  {
++    std::lock_guard lock(state_->sinks_mutex);
++    state_->SetCrashFile({});
++    state_->file.reset();
++    state_->RebuildSinksLocked();
++    state_->kept.clear();
++    state_->discarded = 0;
++  }
++  // The old sink and crash descriptor are closed. Do not hold the dispatch
++  // mutex over application cleanup. Other threads may continue logging.
++  if (!prepare || !prepare()) {
++    return Err(ErrorCategory::kIO, "could not clear the previous log session");
++  }
++  return file.Get() ? state_->OpenFile({}, {}) : Ok();
++}
++
+ void Logger::ApplySettled() {
+   state_->ApplySettled();
+ }
 diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
 index ab06f5e..dc17a9c 100644
 --- a/src/base/memory_posix.cpp

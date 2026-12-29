@@ -68,11 +68,13 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 在手机上排查启动问题
 
+**每次冷启动或游戏内重启都会自动清除上一次的诊断日志，选「關閉」也会清除。** 切到后台再回来、打开设置页和返回标题都不会触发清理。崩溃后先导出日志再开游戏。要对比两次冷启动，也要在第二次启动前先保存第一份。
+
 在 iPhone 或 iPad 系统的「设置 → App → re:Blue → 診斷日誌」选择「關閉」「一般」（默认）或「詳細」，彻底退出游戏后重新打开。无需进入游戏菜单。开关控制应用文件日志，系统崩溃报告由 iOS 独立管理。
 
 - 「一般」记录启动检查、渲染器就绪、首次提交画面、手柄连接变化、标题状态和设置页打开。「詳細」另记菜单焦点。提交首帧后仍需肉眼确认实际显示。
-- 复现后到「文件 → 我的 iPhone / 我的 iPad → re:Blue → logs」找 `reblue.log`（当前）和 `reblue.1.log`（上一片），最旧为 `reblue.7.log`。冷启动或一片写满时轮换，常规日志每片最多 4 MiB、共 8 片，单条超过 64 KiB 会截断。崩溃信号的紧急写入可能略超限。排查两次冷启动时请保留两次对应的分片。日志只保存在本地，分享前检查个人路径等信息。
-- 关闭不会删除旧日志。打开「下次啟動時清除舊日誌」后重启，只清理上述八个文件名，开关自动复位。若继续启用日志，会新建当前文件。目录不可用或发现链接时停用本次文件日志，不影响存档。已在 Linux 用真实 SDK 和临时目录验证，手机设置界面和文件导出待实测。
+- 在「文件 → 我的 iPhone / 我的 iPad → re:Blue → logs」中把需要保留的文件复制到别处。`reblue.log` 为当前文件，`reblue.1.log` 为上一片，最旧为 `reblue.7.log`。常规日志每片最多 4 MiB、共 8 片，写满自动轮换，单条超过 64 KiB 会截断。崩溃信号的紧急写入可能略超限。日志只保存在本地，分享前检查个人路径等信息。
+- 自动清理只处理上述八个文件名。目录不可用或发现异常链接时跳过清理并停用本次文件日志，避免误删存档和其他文件。游戏内重启时先关闭旧文件并清空回放缓存，完整退出后重开才会重新读取系统日志级别。手机设置界面和文件导出待实测。
 
 ## 下一步，按顺序
 
@@ -113,5 +115,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [ef96302](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309) | 仅主机测试关闭 SDL_OPENGLES。Linux 和 Xcode 26.3 各通过 9+8 项测试，Apple Silicon 的 rex.app.runtime 耗时 0.15 秒。iPhoneOS arm64 测试包链接成功，14 个 SDK 动态库、11 个模块导出、SDL_RunApp、MoltenVK 及 Info.plist 均通过检查 | 测试使用临时文件、离屏窗口和静音帧。未启动游戏，未在真机加载动态库、呈现画面、播放声音或操作手柄 |
 | [5337a9d](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52456722887) | Xcode 26.3 已编译 reblue_app、title_menu 等正式应用源码，主机测试通过 | iOS 不提供 Lua 的 loslib.c 默认使用的 system。只在此文件启用 LUA_USE_IOS，避免让 liolib.c 选择 popen。设备链接与包内检查待重跑 |
 | [634ff4f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) | 第 14 次检查通过。修正 Lua 后 Xcode 26.3 完成 10 项基础测试、9 项 SDK 主机测试及根工程 iPhoneOS arm64 链接。核对了 14 个 SDK 动态库、11 个模块入口、SDL_RunApp、手柄映射表、Info.plist、MoltenVK 和占位资源，无 shell API 导入 | 使用链接桩，未执行游戏、签名或在设备上启动 |
+| [56281e8](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52465088174) | 第 15 次检查通过。11 项基础测试、15 项 SDK 测试，iPhoneOS arm64 链接、系统日志设置文件和包内依赖检查通过 | 此版本使用旧的单次清理选项。启动自动清理另验，未上机 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

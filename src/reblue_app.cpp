@@ -262,6 +262,10 @@ rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>>
 ReblueApp::CreateGameSource() {
   if (relaunch_) {
     relaunch_ = false;
+#ifdef REBLUE_PLATFORM_IOS
+    if (auto log = bd::platform::ios::RestartDiagnostics(install_root_); !log)
+      REXBD_WARN("{}", log.error().message);
+#endif
     REXBD_INFO("Restarting the title");
     ResetHostState();
     ApplyLaunchSettings();
@@ -297,12 +301,13 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   };
 #ifdef REBLUE_PLATFORM_IOS
   const auto documents = bd::platform::ios::DocumentsDirectory();
-  if (auto error = bd::platform::ios::PrepareStorage(documents); !error.empty())
-    return rex::Err<void>(rex::ErrorCategory::kConfig, error);
-  bd::platform::ios::ExcludeGameDataFromBackup(documents);
+  const auto storageError = bd::platform::ios::PrepareStorage(documents);
   if (auto log = bd::platform::ios::ConfigureDiagnostics(
-          documents, bd::platform::ios::ReadLogPreferences()); !log)
+          documents, bd::platform::ios::ReadLogMode()); !log)
     REXBD_WARN("{}", log.error().message);
+  if (!storageError.empty())
+    return rex::Err<void>(rex::ErrorCategory::kConfig, storageError);
+  bd::platform::ios::ExcludeGameDataFromBackup(documents);
   title("app.root", documents.string());
   title("bd.language", "tw");
   title("bd.update_check", "false");

@@ -5,19 +5,15 @@
 
 namespace bd::platform::ios {
 
-LogPreferences ReadLogPreferences() {
+LogMode ReadLogMode() {
   @autoreleasepool {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSString *level = [defaults stringForKey:@"ReblueLogMode"];
-    LogPreferences prefs;
     if ([level isEqualToString:@"off"])
-      prefs.mode = LogPreferences::Mode::Off;
-    else if ([level isEqualToString:@"debug"])
-      prefs.mode = LogPreferences::Mode::Detailed;
-    prefs.clear = [defaults boolForKey:@"ReblueClearLogs"];
-    if (prefs.clear)
-      [defaults setBool:NO forKey:@"ReblueClearLogs"];
-    return prefs;
+      return LogMode::Off;
+    if ([level isEqualToString:@"debug"])
+      return LogMode::Detailed;
+    return LogMode::Normal;
   }
 }
 

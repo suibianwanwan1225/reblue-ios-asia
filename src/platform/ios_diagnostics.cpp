@@ -12,7 +12,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // Never follow a link or delete anything except our exact output names.
-bool PrepareLogFiles(const fs::path &dir, bool clear) {
+bool ClearLogFiles(const fs::path &dir) {
   std::error_code ec;
   if (!dir.is_absolute() || !fs::is_directory(fs::symlink_status(dir, ec)))
     return false;
@@ -28,28 +28,24 @@ bool PrepareLogFiles(const fs::path &dir, bool clear) {
     existing[i] = file;
   }
   // Validate the entire set before removing even the newest log.
-  if (clear) {
-    for (const auto &file : existing)
-      if (!file.empty() && !fs::remove(file, ec))
-        return false;
-  }
+  for (const auto &file : existing)
+    if (!file.empty() && !fs::remove(file, ec))
+      return false;
   return true;
 }
 } // namespace
 
-rex::Result<void> ConfigureDiagnostics(const fs::path &documents,
-                                       LogPreferences prefs) {
+rex::Result<void> ConfigureDiagnostics(const fs::path &documents, LogMode mode) {
   auto &logger = rex::GetLogger();
   const auto folder = documents / "logs";
-  const bool enabled = prefs.mode != LogPreferences::Mode::Off;
-  const bool ready =
-      (!enabled && !prefs.clear) || PrepareLogFiles(folder, prefs.clear);
+  const bool enabled = mode != LogMode::Off;
+  const bool ready = ClearLogFiles(folder);
   // An imported desktop profile must not redirect the log or remove its limit.
   // The SDK still handles startup replay, periodic flush and crash reporting.
   REX_TRY_VOID(logger.file.Lock(enabled && ready));
   REX_TRY_VOID(logger.console.Lock(false));
   REX_TRY_VOID(logger.debugger.Lock(false));
-  const bool detailed = prefs.mode == LogPreferences::Mode::Detailed;
+  const bool detailed = mode == LogMode::Detailed;
   REX_TRY_VOID(logger.level.Lock(!enabled ? "off" : detailed ? "debug" : "info"));
   if (!ready)
     return rex::Err<void>(rex::ErrorCategory::kIO, "無法使用日誌資料夾。");
@@ -59,5 +55,11 @@ rex::Result<void> ConfigureDiagnostics(const fs::path &documents,
     REX_TRY_VOID(logger.folder_budget.Lock(kLogParts * kLogPartBytes));
   }
   return rex::Ok();
+}
+
+rex::Result<void> RestartDiagnostics(const fs::path &documents) {
+  return rex::GetLogger().RestartFile([&documents] {
+    return ClearLogFiles(documents / "logs");
+  });
 }
 } // namespace bd::platform::ios

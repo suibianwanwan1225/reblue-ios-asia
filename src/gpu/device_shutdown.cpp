@@ -94,6 +94,9 @@ void ResetVideoStateLocked(VideoState &s) {
                                      kDesignCanvasHeight);
   s.design_canvas_drain = false;
   s.frame_present_committed = false;
+#if REX_PLATFORM_IOS
+  s.logged_first_present = false;
+#endif
   s.occlusion_counting = false;
   for (bool &pending : s.occlusion_result_pending)
     pending = false;

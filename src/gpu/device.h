@@ -255,6 +255,9 @@ struct VideoState {
   GuestTexture *bound_fb_ds = nullptr;
 
   bool frame_present_committed = false;
+#if REX_PLATFORM_IOS
+  bool logged_first_present = false;
+#endif
 
   // Set by Video::RequestResize from the UI thread, consumed by Present at the
   // frame boundary alongside the swap chain's own needsResize poll.

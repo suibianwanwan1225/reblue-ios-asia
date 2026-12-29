@@ -18,12 +18,12 @@ using reblue::test::RuntimeApp;
 
 class DiagnosticApp final : public RuntimeApp {
 public:
-  LogPreferences prefs;
+  LogMode mode = LogMode::Normal;
   bool configured = false;
 
   rex::Result<void> OnConfigure(rex::SettingsRegistry &settings) override {
     REX_TRY_VOID(RuntimeApp::OnConfigure(settings));
-    configured = ConfigureDiagnostics(folder.path, prefs).has_value();
+    configured = ConfigureDiagnostics(folder.path, mode).has_value();
     // Simulate importing desktop log settings after iOS applies its policy.
     auto &logger = rex::GetLogger();
     constexpr auto file = rex::SettingLayer::kFile;
@@ -42,7 +42,6 @@ std::string Read(const fs::path &path) {
 }
 
 bool CheckLogs(DiagnosticApp &app, const rex::CLIArgList &args, std::string_view test) {
-  using Mode = LogPreferences::Mode;
   const auto root = app.folder.path;
   const auto logs = root / "logs";
   const auto current = logs / "reblue.log";
@@ -53,15 +52,20 @@ bool CheckLogs(DiagnosticApp &app, const rex::CLIArgList &args, std::string_view
   CHECK(std::ofstream(save) << "saved game");
   CHECK(std::ofstream(unrelated) << "private");
   CHECK(std::ofstream(current) << "previous launch");
+  const auto part = [&logs](int i) {
+    return logs / ("reblue." + std::to_string(i) + ".log");
+  };
+  for (int i = 1; i < kLogParts; ++i)
+    CHECK(std::ofstream(part(i)) << "old archive");
   if (test == "rotation") {
-    app.prefs.mode = Mode::Detailed;
-  } else if (test == "clear" || test == "disabled") {
-    app.prefs = {Mode::Off, test == "clear"};
-    CHECK(std::ofstream(previous) << "archive");
+    app.mode = LogMode::Detailed;
+  } else if (test == "disabled") {
+    app.mode = LogMode::Off;
   } else if (test == "blocked") {
-    app.prefs.clear = true;
+    fs::remove(previous);
     fs::create_symlink(save, previous);
   } else if (test == "hardlink") {
+    fs::remove(previous);
     fs::create_hard_link(save, previous);
   }
   CHECK(app.Init(args));
@@ -71,19 +75,32 @@ bool CheckLogs(DiagnosticApp &app, const rex::CLIArgList &args, std::string_view
   rex::log::Flush();
   CHECK(!fs::exists(root / "redirected.log"));
   CHECK(Read(save) == "saved game" && Read(unrelated) == "private");
-  if (test == "clear")
-    return !fs::exists(previous) && !fs::exists(current);
-  if (test == "disabled" || test == "blocked")
-    return Read(current) == "previous launch" &&
-           (test == "disabled" ? Read(previous) == "archive" : fs::is_symlink(previous));
+  if (test == "blocked")
+    return Read(current) == "previous launch" && fs::is_symlink(previous);
   if (test == "hardlink")
     return Read(current) == "previous launch" && fs::equivalent(save, previous);
-  CHECK(Read(previous) == "previous launch");
+  for (int i = 1; i < kLogParts; ++i)
+    CHECK(!fs::exists(part(i)));
+  if (test == "disabled") {
+    CHECK(!fs::exists(current));
+    CHECK(RestartDiagnostics(root));
+    REXLOG_WARN("disabled after restart");
+    rex::log::Flush();
+    return !fs::exists(current) && Read(save) == "saved game";
+  }
   const auto text = Read(current);
+  CHECK(!text.contains("previous launch") && !text.contains("old archive"));
   CHECK(text.contains("startup before opening file") && text.contains("application running"));
   CHECK(text.contains("detailed message") == (test == "rotation"));
   if (test == "normal")
     return true;
+  if (test == "restart_blocked") {
+    fs::create_symlink(save, previous);
+    CHECK(!RestartDiagnostics(root));
+    REXLOG_WARN("cannot reopen");
+    rex::log::Flush();
+    return Read(current) == text && fs::is_symlink(previous) && Read(save) == "saved game";
+  }
 
   // Exceed the entire budget in one launch, not by restarting the app.
   const std::string payload(60 * 1024, 'a');
@@ -103,6 +120,20 @@ bool CheckLogs(DiagnosticApp &app, const rex::CLIArgList &args, std::string_view
     ++count;
   }
   CHECK(count == kLogParts && Read(previous) != "previous launch");
+  // A title restart reuses the logger. Do not replay old messages or keep
+  // writing through stale handles. A second restart must behave identically.
+  for (int run = 1; run <= 2; ++run) {
+    REXLOG_INFO("unflushed before restart");
+    CHECK(RestartDiagnostics(root));
+    REXLOG_DEBUG("fresh title {}", run);
+    rex::log::Flush();
+    const auto fresh = Read(current);
+    CHECK(fresh.contains("fresh title " + std::to_string(run)));
+    CHECK(!fresh.contains("end of run") && !fresh.contains("unflushed before restart"));
+    CHECK(run == 1 || !fresh.contains("fresh title 1"));
+    for (int i = 1; i < kLogParts; ++i)
+      CHECK(!fs::exists(part(i)));
+  }
   CHECK(Read(save) == "saved game" && Read(unrelated) == "private");
   return true;
 }

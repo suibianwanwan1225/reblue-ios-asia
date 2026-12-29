@@ -333,11 +333,14 @@ void Video::Present(GuestTexture *frontBuffer) {
   FrameMeter::Get().Present();
   REX_GRAPHICS()->ReportFrame();
   Video::SyncBackBufferSizeLocked();
+#if REX_PLATFORM_IOS
+  const bool firstPresent = presented && !s.logged_first_present;
+  s.logged_first_present |= presented;
+#endif
   lock.unlock();
 #if REX_PLATFORM_IOS
-  if (presented)
-    REXLOG_CAT_FIRST(rex::log::bd, rex::log::Level::kInfo, 1,
-                     "first game frame submitted to swap chain");
+  if (firstPresent)
+    REXBD_INFO("first game frame submitted to swap chain");
 #endif
   {
     REX_PROFILE_SCOPE("DrainSlot");

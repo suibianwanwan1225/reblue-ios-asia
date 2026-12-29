@@ -53,7 +53,7 @@ if(REBLUE_TEST_REX_KERNEL)
             ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=offscreen")
         add_executable(ios-diagnostics ios_diagnostics.cpp ../../src/platform/ios_diagnostics.cpp)
         reblue_link_rex_app(ios-diagnostics)
-        foreach(case IN ITEMS rotation normal disabled clear blocked hardlink)
+        foreach(case IN ITEMS rotation normal disabled restart_blocked blocked hardlink)
             add_test(NAME logs.${case} COMMAND ios-diagnostics --gpu.driver=none)
             set_tests_properties(logs.${case} PROPERTIES TIMEOUT 30
                 ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=offscreen;LOG_CASE=${case}")

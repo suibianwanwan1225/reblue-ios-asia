@@ -61,7 +61,11 @@ prefs="$app/Settings.bundle/Root.plist"
 plutil -lint "$prefs"
 cmp res/ios/Settings.bundle/Root.plist "$prefs"
 test "$(plutil -extract PreferenceSpecifiers.1.Key raw "$prefs")" = ReblueLogMode
-test "$(plutil -extract PreferenceSpecifiers.2.Key raw "$prefs")" = ReblueClearLogs
+test "$(plutil -extract PreferenceSpecifiers.1.DefaultValue raw "$prefs")" = info
+if grep -q 'ReblueClearLogs' "$prefs"; then
+  echo "The obsolete one-shot log cleanup setting is still present" >&2
+  exit 1
+fi
 cmp thirdparty/gamecontrollerdb/gamecontrollerdb.txt "$app/gamecontrollerdb.txt"
 for item in default.xex bd_boot.ini 'pack/!necessity.ipk' pack/packmem_tw.ipk; do
   cmp "$work/link/fixtures/game/$item" "$app/game/$item"

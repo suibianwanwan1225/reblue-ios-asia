@@ -10,7 +10,7 @@
       <key>Title</key>
       <string>問題診斷</string>
       <key>FooterText</key>
-      <string>完全關閉並重新開啟遊戲後生效。日誌只儲存在「檔案」中的 re:Blue／logs，最多保留 8 份，每份 4 MiB。清除日誌不會影響存檔。分享前請先檢查檔案路徑等個人資訊。</string>
+      <string>完全關閉並重新開啟遊戲後套用設定。每次啟動或在遊戲內重新啟動時，都會清除上次的日誌，即使選擇「關閉」也一樣。若要保留日誌，請在重新啟動前，到「檔案」中的 re:Blue／logs 複製到其他位置。只保留本次執行的日誌，最多 8 份，每份 4 MiB。清除日誌不會影響存檔。</string>
     </dict>
     <dict>
       <key>Type</key>
@@ -33,16 +33,6 @@
         <string>info</string>
         <string>debug</string>
       </array>
-    </dict>
-    <dict>
-      <key>Type</key>
-      <string>PSToggleSwitchSpecifier</string>
-      <key>Title</key>
-      <string>下次啟動時清除舊日誌</string>
-      <key>Key</key>
-      <string>ReblueClearLogs</string>
-      <key>DefaultValue</key>
-      <false/>
     </dict>
   </array>
 </dict>

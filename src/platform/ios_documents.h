@@ -17,7 +17,7 @@ void ExcludeGameDataFromBackup(const std::filesystem::path &documents);
 inline std::string PrepareStorage(const std::filesystem::path &documents) {
   if (!documents.is_absolute())
     return "無法取得應用程式的文件目錄。";
-  for (const char *dir : {"cache", "logs", "profiles/default/saves"}) {
+  for (const char *dir : {"logs", "cache", "profiles/default/saves"}) {
     std::error_code ec;
     std::filesystem::create_directories(documents / dir, ec);
     // An unavailable log folder disables diagnostics, not the game.
