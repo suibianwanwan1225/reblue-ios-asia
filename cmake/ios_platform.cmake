@@ -26,11 +26,14 @@ function(reblue_ios_platform target)
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${mvk}"
             "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework"
         VERBATIM)
-    foreach(library IN ITEMS SDL3::SDL3 rex::base rex::ppc rex::kernel)
+    foreach(library IN ITEMS SDL3::SDL3 rex::base rex::ppc rex::kernel
+            rex::ui rex::ui-sdl3 rex::hid rex::hid-sdl3)
         get_target_property(library_type ${library} TYPE)
         if(NOT library_type STREQUAL "SHARED_LIBRARY")
             continue()
         endif()
+        # Runtime-loaded modules may be rebuilt without relinking the executable.
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:${library}>")
         # Use the install name referenced by dyld, not the versioned build filename.
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:${target}>/Frameworks"

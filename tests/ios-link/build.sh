@@ -28,18 +28,21 @@ fi
 git -C "$rex" submodule update --init --depth=1 --jobs=4 -- \
   thirdparty/{tomlplusplus,simde,xxHash,spdlog,imgui,excrypt,tlsf,FFmpeg}
 
+fetch sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz \
+  30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb
+tar xzf "$work/sdl.tar.gz" -C "$work"
+sdl_args=(-DSDL_SOURCE="$work/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF
+          -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF)
+
 cmake -S tests/rex-platform -B "$work/host" -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR="$rex" -DREBLUE_TEST_REX_KERNEL=ON
+  -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR="$rex" -DREBLUE_TEST_REX_KERNEL=ON "${sdl_args[@]}"
 cmake --build "$work/host" --parallel 4
 ctest --test-dir "$work/host" --output-on-failure --no-tests=error
 
-fetch sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz \
-  30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb
 fetch mvk-1.4.2.tar https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-ios.tar \
   b5d947b1660e6e9fed40b9cd2387e160aaab9e80b775c0cef7e14059405178c1
 mvk=MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework
 tar xf "$work/mvk-1.4.2.tar" -C "$work" "$mvk" MoltenVK/LICENSE
-tar xzf "$work/sdl.tar.gz" -C "$work"
 
 cmake -S tests/ios-link -B "$work/build" -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
@@ -47,8 +50,7 @@ cmake -S tests/ios-link -B "$work/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DREXSDK_DIR="$rex" \
   -DREBLUE_MOLTENVK_XCFRAMEWORK="$work/$mvk" \
-  -DSDL_SOURCE="$work/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF \
-  -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+  "${sdl_args[@]}"
 cmake --build "$work/build" --target ios-check --parallel 4 -- -k 5
 app="$work/build/ios-check.app"
 plutil -lint "$app/Info.plist"
@@ -67,11 +69,16 @@ test -n "$sdl"
 embedded="$app/Frameworks/${sdl#@rpath/}"
 check_device_binary "$embedded"
 xcrun otool -D "$embedded" | grep -Fx "$sdl"
-for lib in rexbase rexppc rexkernel; do
+for lib in rexbase rexppc rexkernel rexui rexui-sdl3 rexhid rexhid-sdl3; do
   dylib="$app/Frameworks/lib$lib.dylib"
   check_device_binary "$dylib"
   xcrun otool -D "$dylib" | grep -Fx "@rpath/lib$lib.dylib"
+  if [[ "$lib" == *-sdl3 ]]; then
+    xcrun otool -L "$dylib" | grep -F "$sdl "
+    xcrun nm -gU "$dylib" | grep -E '(^|[[:space:]])_ReXCreateInterface$'
+  fi
 done
+xcrun nm -u "$exe" | grep -E '(^|[[:space:]])_SDL_RunApp$'
 grep -F '@rpath/librexbase.dylib ' "$work/libraries.txt"
 grep -F '@rpath/librexkernel.dylib ' "$work/libraries.txt"
 xcrun otool -L "$app/Frameworks/librexkernel.dylib" | grep -F '@rpath/librexppc.dylib '

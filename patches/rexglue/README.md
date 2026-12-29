@@ -5,8 +5,8 @@
 [设备检查脚本](../../tests/ios-link/build.sh) 自动准备 out/ 下的副本。旧版 ios-base.patch
 已包含在新补丁中，升级时另备干净副本，不要叠加应用。
 
-- `REXGLUE_KERNEL_ONLY` 沿用 SDK 的 rexbase、rexppc、rexkernel 目标及其依赖，
-  跳过桌面工具和其他运行库。测试关闭 Tracy，保留初始化和退出所需的 perf/counter.cpp。
+- `REXGLUE_PLATFORM_ONLY` 沿用 SDK 的 rexbase、rexppc、rexkernel 目标及其依赖，
+  已提供 SDL3::SDL3 时也构建 UI、HID 和两个 SDL3 驱动。跳过桌面工具。测试关闭 Tracy，保留初始化和退出所需的 perf/counter.cpp。
   iOS 静态编译探测不检查链接，需明确使用系统 libiconv。
 - ARM64 协程沿用 [旧版实现](https://github.com/n-elnouby/rexglue-sdk/blob/e331c22f4815d12ebfad4aaac6e0f95e2ac3e6ee/src/core/fiber_posix.cpp)，
   接入新版 rex::platform::Fiber。iOS 用 vm_region_64 查询保护属性，不申请 JIT，不启动子进程。
@@ -17,5 +17,8 @@
 - Apple Silicon 主机测试显式选择 `REX_TEST_IOS_FIBER` 和 `REX_TEST_IOS_MEMORY`，
   并要求实际页大小为 16 KiB。Linux 复用相同测试用例，运行原生后端。设备签名权限、
   实际内存预算和其余模块加载需单独验证。
+- iOS 使用 SDL_main 入口和 uikit 视频后端。SDL 窗口拥有 Metal 视图，首次获取原生窗口时创建，
+  关闭前销毁。主机用 dummy 视频后端和 SDL 虚拟手柄验证动态模块加载及按键事件。
+  设备检查另验 SDL_RunApp 导入、驱动入口、架构和依赖名，不在 CI 运行 UIKit。
 
 SDK 与旧版代码的许可见 [LICENSE](LICENSE)。

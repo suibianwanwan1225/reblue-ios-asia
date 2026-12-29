@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。iPhoneOS 测试包已链接 ReXGlue 0.15 基础库、SDL、Plume 和 MoltenVK；已接入内核和共享内存映射的测试，Apple Silicon 执行与 iPhoneOS 链接待验证。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Apple Silicon 已实测 16 KiB 页的 iOS 内存映射。iPhoneOS 测试包已链接 ReXGlue 0.15 内核、SDL、Plume 和 MoltenVK。新增 UIKit 和手柄驱动待苹果平台复测。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 换电脑
 
@@ -35,7 +35,7 @@ git submodule update --init --recursive
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
 - [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26，运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接 SDL、UIKit、Metal、三个应用桥接文件以及 SDK 的 rexbase、rexppc 和 rexkernel。iOS 专属改动直接在苹果环境验证，无需重新构建 Windows 游戏。
 - [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。启用 REBLUE_TEST_REX_KERNEL 后直接链接 SDK，增加 GuestAddressSpace 共享读写、页面保护和释放重建检查。Apple Silicon 上显式使用 iOS 协程和内存映射后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
-- [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备检查使用 SDK 自己的三个动态库目标，仍缺 SDL 输入驱动等模块。
+- [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备检查嵌入 SDK 动态库，UI、HID 和 SDL3 驱动由 SDK 从 rexbase 所在的 Frameworks 目录按名称加载。
 - 渲染检查复用 [Plume 配置](cmake/ios_plume.cmake) 并引用游戏同一入口 CreateVulkanInterface。需要递归检出 thirdparty/plume。测试脚本校验并解包官方 MoltenVK 1.4.2；正式构建的 REBLUE_MOLTENVK_XCFRAMEWORK 应指向动态 MoltenVK.xcframework 目录。目标为 iPhoneOS arm64，不使用 macOS 或模拟器库。
 
 Linux 可单独复测内核。使用 Clang 20+、C++23 标准库、lld 和 Ninja，先对干净的 v0.15.0 应用上述补丁。以下命令在项目根目录执行。Linux 使用原生内存映射，不能证明 iOS 的 vm_remap 可用。
@@ -48,9 +48,11 @@ cmake --build out/ios-check/linux --parallel 4
 ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 ```
 
+传入 `-DSDL_SOURCE="$PWD/out/ios-check/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF` 增加 SDL 动态模块测试。源码包的下载位置和校验值见 [build.sh](tests/ios-link/build.sh)。Linux 无桌面依赖的环境可加 `-DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF`。测试窗口使用 dummy 后端，虚拟手柄检查 START、四方向、A/B、按下只报告一次、按住时断连及重连复位。
+
 ## 下一步，按顺序
 
-1. 在 Apple Silicon 上确认 16 KiB 页的共享读写、MMIO 保护和释放重建，通过后核对 iPhoneOS 测试包内 rexkernel → rexppc 和 rexbase 的加载路径。随后接通 SDL 的 UIKit 窗口与手柄输入。
+1. 在苹果平台复测 SDL 动态驱动、UIKit 入口与 Metal 窗口链接。确认后补上文件系统、音频、XAM 等模块和 rexapp。保留应用选择的 GraphicsFamily::kNone，沿用 Plume 画面路径。
 2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，接入 SDK 动态库，核对完整应用中 SDL 和 MoltenVK 的加载与签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
 3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
 4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
@@ -81,5 +83,7 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [226f9ca](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424487984) | 上述缺失已修复。Xcode 26.3、macOS 12 项测试通过；iPhoneOS arm64 测试包成功链接并嵌入 @rpath/librexbase.dylib 0.15.0，SDL、MoltenVK 和加载路径验证通过 | 未链接游戏内核，未在 iPhone 上加载、出画面或接收手柄输入 |
 | [194430c](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52436491171) | Linux x86_64、Clang 20.1.8、libc++ 20，9 项基础测试和 6 项 SDK 测试通过，使用 4 KiB 主机页 | Xcode 26.3 在主机端编译 xboxkrnl_crypt.cpp 时拒绝将引用参数上的 std::size 用作数组长度。已改用成员类型的 std::extent_v |
 | [d8f0fdd](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52436882332) | Xcode 26.3 已在 Apple Silicon 编译和链接内核，协程和时钟通过 | 3 项内存和手柄解析测试均报 host allocator 外部分配错误。检查程序需像正式应用一样调用 rexglue_link_host_allocator，设备目标尚未开始 |
+| [1c79e5d](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52437318064) | 统一分配器后，Xcode 26.3 主机通过 9+6 项测试，16 KiB 页共享写读、MMIO 保护、释放重建均通过。iPhoneOS arm64 链接及 rexbase、rexppc、rexkernel 嵌入检查通过 | 未在 iPhone 实际预留地址空间或加载动态库 |
+| SDL 窗口与手柄 | Linux x86_64 已动态加载两个 SDL3 驱动，7 项 SDK 测试各重复 10 次通过 | UIKit、iPhoneOS 设备包及实体手柄待测 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

@@ -1,12 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7cb5de8..5baee00 100644
+index 7cb5de8..51ab98b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -45,6 +45,7 @@ endif ()
  set(CMAKE_FOLDER "sdk")
 
  option(REXGLUE_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
-+option(REXGLUE_KERNEL_ONLY "Build the kernel and its dependencies for platform validation" OFF)
++option(REXGLUE_PLATFORM_ONLY "Build the kernel and optional SDL drivers for platform validation" OFF)
  option(REXGLUE_BUILD_PPC_TESTS "Build PPC instruction tests" OFF)
  option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
  option(REXGLUE_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
@@ -25,19 +25,23 @@ index 7cb5de8..5baee00 100644
 
  # Output directories (multi-config appends /<Config>/ automatically)
  set(REX_OUTPUT_DIR "${REXGLUE_ROOT}/out/${REX_PLATFORM}")
-+if (REXGLUE_KERNEL_ONLY)
++if (REXGLUE_PLATFORM_ONLY)
 +  set(REX_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/lib")
 +endif ()
  if (REXGLUE_ENABLE_TSAN)
    string(APPEND REX_OUTPUT_DIR "-tsan")
  endif ()
-@@ -311,6 +317,11 @@ add_compile_options(
+@@ -311,6 +317,15 @@ add_compile_options(
  )
 
  add_subdirectory(src/base)
-+if (REXGLUE_KERNEL_ONLY)
++if (REXGLUE_PLATFORM_ONLY)
 +  add_subdirectory(src/ppc)
 +  add_subdirectory(src/kernel)
++  if (TARGET SDL3::SDL3)
++    add_subdirectory(src/ui)
++    add_subdirectory(src/hid)
++  endif ()
 +  return()
 +endif ()
  add_subdirectory(src/xenos)
@@ -60,6 +64,26 @@ index 372c886..773552c 100644
  #if defined(TARGET_OS_MAC) && TARGET_OS_MAC
  #define REX_PLATFORM_MAC 1
  #elif defined(WIN32) || defined(_WIN32)
+diff --git a/include/rex/platform/native_window.h b/include/rex/platform/native_window.h
+index c30344a..fcd67a9 100644
+--- a/include/rex/platform/native_window.h
++++ b/include/rex/platform/native_window.h
+@@ -21,12 +21,13 @@ struct NativeWindow {
+     kCocoa,   /**< window is an NSWindow pointer and layer a CAMetalLayer pointer. */
+     kWayland, /**< window is a wl_surface pointer and display a wl_display pointer. */
+     kX11,     /**< window is an X11 Window id stored as an integer and display a Display pointer. */
++    kUIKit,   /**< window is a UIWindow pointer and layer a CAMetalLayer pointer. */
+   };
+   Type type = Type::kNone;
+   void* window = nullptr;
+-  /** The display connection. Null on Win32 and Cocoa. */
++  /** The display connection. Null on Win32, Cocoa and UIKit. */
+   void* display = nullptr;
+-  /** The CAMetalLayer on Cocoa. Created on first request and owned by the window. */
++  /** The CAMetalLayer on Cocoa and UIKit. Created on first request and owned by the window. */
+   void* layer = nullptr;
+   /** The SDL_Window of an SDL backed window on every platform, otherwise null. */
+   void* sdl = nullptr;
 diff --git a/include/rex/platform/thread.h b/include/rex/platform/thread.h
 index efb1da9..2ba2608 100644
 --- a/include/rex/platform/thread.h
@@ -372,6 +396,18 @@ index 157c9d8..14461f6 100644
 
 +#endif
  }  // namespace rex::platform
+diff --git a/src/gpu/xenos/host/surface.cpp b/src/gpu/xenos/host/surface.cpp
+index e902a8a..66f94d0 100644
+--- a/src/gpu/xenos/host/surface.cpp
++++ b/src/gpu/xenos/host/surface.cpp
+@@ -16,6 +16,7 @@ Surface::TypeIndex NativeSurface::GetType() const {
+       return kTypeIndexWaylandSurface;
+     case NativeWindow::Type::kX11:
+       return kTypeIndexXCBWindow;
++    case NativeWindow::Type::kUIKit:
+     case NativeWindow::Type::kCocoa:
+       return kTypeIndexCAMetalLayer;
+     default:
 diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
 index 28eda19..69dcfb2 100644
 --- a/src/kernel/memory.cpp
@@ -557,15 +593,130 @@ index 9465b38..4c3d271 100644
    std::memcpy(words.data(), &host, sizeof(host));
    std::copy(words.begin(), words.end(), std::begin(title.words));
  }
+diff --git a/src/ui/sdl3/sdl3_ui_driver.cpp b/src/ui/sdl3/sdl3_ui_driver.cpp
+index febd5c3..2f9f714 100644
+--- a/src/ui/sdl3/sdl3_ui_driver.cpp
++++ b/src/ui/sdl3/sdl3_ui_driver.cpp
+@@ -465,6 +465,11 @@ std::string_view SDL3UIDriver::GetName() const {
+ }
+
+ Result<void> SDL3UIDriver::Initialize(IDriverContext& context) {
++#if REX_PLATFORM_IOS
++  if (!SDL_IsMainThread()) {
++    return Err(ErrorCategory::kPlatform, "UIKit video must start on the main thread");
++  }
++#endif
+   State& s = *state_;
+   s.context = &context;
+   s.main_thread = std::this_thread::get_id();
+@@ -473,15 +478,21 @@ Result<void> SDL3UIDriver::Initialize(IDriverContext& context) {
+   std::string driver = video_driver.Get();
+ #if REX_PLATFORM_MAC
+   if (driver.empty()) {
+-    driver = "cocoa";
++    driver = REX_PLATFORM_IOS ? "uikit" : "cocoa";
+   }
+ #endif
+   if (!driver.empty()) {
+     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, driver.c_str());
+   }
+   if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
++#if REX_PLATFORM_IOS
++    const auto error = std::format("SDL video initialization failed: {}", SDL_GetError());
++    Shutdown();
++    return Err(ErrorCategory::kPlatform, error);
++#else
+     REXUI_WARN("no video driver, running headless: {}", SDL_GetError());
+     return Ok();
++#endif
+   }
+   s.video_started = true;
+   const char* in_use = SDL_GetCurrentVideoDriver();
+@@ -532,7 +543,9 @@ Result<void> SDL3UIDriver::OpenWindow(const WindowConfig& config) {
+     return Err(ErrorCategory::kRuntime, "a window is already open");
+   }
+   SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
+-#if REX_PLATFORM_LINUX
++#if REX_PLATFORM_IOS
++  flags |= SDL_WINDOW_METAL;
++#elif REX_PLATFORM_LINUX
+   if (config.vulkan_surface) {
+     flags |= SDL_WINDOW_VULKAN;
+   }
+@@ -564,7 +577,7 @@ Result<void> SDL3UIDriver::OpenWindow(const WindowConfig& config) {
+     s.ApplyFullscreenMode();
+     SDL_SetWindowFullscreen(s.window, true);
+   }
+-#if REX_PLATFORM_MAC
++#if REX_PLATFORM_MAC && !REX_PLATFORM_IOS
+   CFPreferencesSetAppValue(CFSTR("ApplePressAndHoldEnabled"), kCFBooleanFalse,
+                            kCFPreferencesCurrentApplication);
+   CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+@@ -754,6 +767,11 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
+   if (!s.window) {
+     return Err<NativeWindow>(ErrorCategory::kNotFound, "the window is not open");
+   }
++#if REX_PLATFORM_IOS
++  if (!SDL_IsMainThread()) {
++    return Err<NativeWindow>(ErrorCategory::kPlatform, "UIKit window access requires the main thread");
++  }
++#endif
+   NativeWindow result;
+   result.sdl = s.window;
+   const SDL_PropertiesID props = SDL_GetWindowProperties(s.window);
+@@ -762,9 +780,14 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
+     result.window = hwnd;
+     return result;
+   }
+-  if (void* ns = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr)) {
+-    result.type = NativeWindow::Type::kCocoa;
+-    result.window = ns;
++#if REX_PLATFORM_IOS
++  constexpr auto apple_window = SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER;
++#else
++  constexpr auto apple_window = SDL_PROP_WINDOW_COCOA_WINDOW_POINTER;
++#endif
++  if (void* window = SDL_GetPointerProperty(props, apple_window, nullptr)) {
++    result.type = REX_PLATFORM_IOS ? NativeWindow::Type::kUIKit : NativeWindow::Type::kCocoa;
++    result.window = window;
+ #if REX_PLATFORM_MAC
+     State& mutable_state = *state_;
+     if (!mutable_state.metal_view) {
+@@ -773,9 +796,17 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
+     result.layer = mutable_state.metal_view
+                        ? SDL_Metal_GetLayer(static_cast<SDL_MetalView>(mutable_state.metal_view))
+                        : nullptr;
++#if REX_PLATFORM_IOS
++    if (!result.layer) {
++      return Err<NativeWindow>(ErrorCategory::kPlatform, "SDL did not provide a Metal layer");
++    }
++#endif
+ #endif
+     return result;
+   }
++#if REX_PLATFORM_IOS
++  return Err<NativeWindow>(ErrorCategory::kPlatform, "SDL did not provide a UIKit window");
++#else
+   if (void* surface =
+           SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
+     result.type = NativeWindow::Type::kWayland;
+@@ -793,6 +824,7 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
+     result.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+   }
+   return result;
++#endif
+ }
+
+ bool SDL3UIDriver::WaitEvents(IUIEventListener& listener, u32 timeout_ms) {
 diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
-index e90cd21..f4a2b41 100644
+index e90cd21..83978e4 100644
 --- a/thirdparty/CMakeLists.txt
 +++ b/thirdparty/CMakeLists.txt
 @@ -46,6 +46,9 @@ set(REQUIRED_SUBMODULES
  )
 
  list(APPEND REQUIRED_SUBMODULES glslang)
-+if (REXGLUE_KERNEL_ONLY)
++if (REXGLUE_PLATFORM_ONLY)
 +  set(REQUIRED_SUBMODULES tomlplusplus simde xxHash spdlog imgui excrypt tlsf FFmpeg)
 +endif ()
 
@@ -575,7 +726,7 @@ index e90cd21..f4a2b41 100644
  # Compiled libraries (vendored sources)
  #=============================================================================
 
-+if (NOT REXGLUE_KERNEL_ONLY)
++if (NOT REXGLUE_PLATFORM_ONLY)
  # libmspack - LZX decompression for XEX images (lzxd.c only)
  set(MSPACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmspack/libmspack/mspack")
  add_library(mspack STATIC ${MSPACK_DIR}/lzxd.c)
@@ -591,7 +742,7 @@ index e90cd21..f4a2b41 100644
  add_subdirectory(spdlog)
  target_compile_options(spdlog PRIVATE -w)
 
-+if (NOT REXGLUE_KERNEL_ONLY)
++if (NOT REXGLUE_PLATFORM_ONLY)
  # disasm - PowerPC disassembler (existing local library)
  add_subdirectory(disasm)
  # Suppress warnings in disasm
@@ -599,7 +750,7 @@ index e90cd21..f4a2b41 100644
    )
  endif ()
 
-+endif () # NOT REXGLUE_KERNEL_ONLY
++endif () # NOT REXGLUE_PLATFORM_ONLY
 +
  #=============================================================================
  # FFmpeg - Audio/video codec library (for XMA decoding)

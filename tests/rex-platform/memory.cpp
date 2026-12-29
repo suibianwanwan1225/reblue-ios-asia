@@ -1,21 +1,13 @@
 // Exercise the linked kernel without loading a title or allocating a full physical image.
+#include "check.h"
 #include <rex/kernel/heap.h>
 #include <rex/ppc/mmio.h>
 
-#include <cstdio>
 #include <string_view>
 
 namespace {
 using rex::kernel::GuestAddressSpace;
 using rex::memory::PageAccess;
-
-#define CHECK(condition)                                                    \
-  do {                                                                      \
-    if (!(condition)) {                                                     \
-      std::fprintf(stderr, "line %d: %s failed\n", __LINE__, #condition);   \
-      return false;                                                         \
-    }                                                                       \
-  } while (false)
 
 bool Initialize(GuestAddressSpace &space) {
   CHECK(space.Initialize());

@@ -32,4 +32,8 @@ rex::i32 ReblueMain(ReblueApp &app, const rex::CLIArgList &args) {
 
 } // namespace
 
+#ifdef REBLUE_PLATFORM_IOS
+// SDL supplies main and enters the ReX app on UIKit's main thread via SDL_main.
+#include <SDL3/SDL_main.h>
+#endif
 REX_TITLE_APP_MAIN(ReblueApp, ReblueMain)
