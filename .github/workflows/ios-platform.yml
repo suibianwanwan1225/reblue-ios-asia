@@ -11,9 +11,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Select Xcode 26 for ReXGlue 0.15
+        run: |
+          for app in /Applications/Xcode_26*.app; do
+            if [[ "$app" =~ Xcode_26([.][0-9]+)*[.]app$ && -d "$app" ]]; then
+              selected="$app/Contents/Developer"
+            fi
+          done
+          echo "DEVELOPER_DIR=${selected:?Xcode 26 required}" >> "$GITHUB_ENV"
       - name: Test host-side startup and packaging
         run: cmake -P tests/run.cmake
       - name: Get pinned Plume and Vulkan dependencies
         run: git submodule update --init --recursive thirdparty/plume
-      - name: Link UIKit, Plume, MoltenVK and SDL for iPhone
+      - name: Test arm64 fibers and link ReXGlue base with iPhone graphics
         run: bash tests/ios-link/build.sh

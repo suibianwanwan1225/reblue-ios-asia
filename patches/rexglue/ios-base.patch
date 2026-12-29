@@ -1,0 +1,397 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7cb5de8..0fa4133 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -45,6 +45,7 @@ endif ()
+ set(CMAKE_FOLDER "sdk")
+
+ option(REXGLUE_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
++option(REXGLUE_BASE_ONLY "Build just the runtime foundation for platform validation" OFF)
+ option(REXGLUE_BUILD_PPC_TESTS "Build PPC instruction tests" OFF)
+ option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
+ option(REXGLUE_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+@@ -201,7 +202,9 @@ elseif (UNIX AND NOT APPLE)
+     set(REX_PLATFORM "linux-${REX_TARGET_PROCESSOR}")
+   endif ()
+ elseif (APPLE)
+-  if (REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")
++  if (CMAKE_SYSTEM_NAME STREQUAL "iOS" AND REX_TARGET_PROCESSOR STREQUAL "arm64")
++    set(REX_PLATFORM "ios-arm64")
++  elseif (REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")
+     set(REX_PLATFORM "mac-amd64")
+   elseif (REX_TARGET_PROCESSOR MATCHES "aarch64|ARM64|arm64")
+     set(REX_PLATFORM "mac-arm64")
+@@ -273,6 +276,9 @@ configure_file(
+
+ # Output directories (multi-config appends /<Config>/ automatically)
+ set(REX_OUTPUT_DIR "${REXGLUE_ROOT}/out/${REX_PLATFORM}")
++if (REXGLUE_BASE_ONLY)
++  set(REX_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/lib")
++endif ()
+ if (REXGLUE_ENABLE_TSAN)
+   string(APPEND REX_OUTPUT_DIR "-tsan")
+ endif ()
+@@ -311,6 +317,9 @@ add_compile_options(
+ )
+
+ add_subdirectory(src/base)
++if (REXGLUE_BASE_ONLY)
++  return()
++endif ()
+ add_subdirectory(src/xenos)
+ add_subdirectory(src/ppc)
+ add_subdirectory(src/filesystem)
+diff --git a/include/rex/platform.h b/include/rex/platform.h
+index 372c886..773552c 100644
+--- a/include/rex/platform.h
++++ b/include/rex/platform.h
+@@ -17,6 +17,12 @@
+ #include <TargetConditionals.h>
+ #endif
+
++#if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_MACCATALYST
++#define REX_PLATFORM_IOS 1
++#else
++#define REX_PLATFORM_IOS 0
++#endif
++
+ #if defined(TARGET_OS_MAC) && TARGET_OS_MAC
+ #define REX_PLATFORM_MAC 1
+ #elif defined(WIN32) || defined(_WIN32)
+diff --git a/include/rex/platform/thread.h b/include/rex/platform/thread.h
+index efb1da9..2ba2608 100644
+--- a/include/rex/platform/thread.h
++++ b/include/rex/platform/thread.h
+@@ -304,10 +304,18 @@ std::jthread Spawn(std::string_view name, F&& fn) {
+ }  // namespace rex::platform
+
+ #if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#if REX_PLATFORM_IOS || defined(REX_TEST_IOS_FIBER)
++#if !REX_ARCH_ARM64 || !REX_PLATFORM_MAC
++#error The iOS fiber backend requires Darwin arm64
++#endif
++#define REX_ARM64_FIBER 1
++#else
++#define REX_ARM64_FIBER 0
+ #if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
+ #define _XOPEN_SOURCE 700
+ #endif
+ #include <ucontext.h>
++#endif
+ #include <cstdint>
+ #include <vector>
+ #endif
+@@ -351,7 +359,17 @@ struct REX_API Fiber {
+   void* handle_ = nullptr;
+   bool is_thread_fiber_ = false;
+ #elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#if REX_ARM64_FIBER
++  struct Context {
++    u64 x[12];  // x19-x30, including frame pointer and link register.
++    u64 sp;
++    u64 d[8];   // Callee-saved halves of v8-v15.
++  };
++  static_assert(offsetof(Context, sp) == 96 && offsetof(Context, d) == 104);
++  Context context_{};
++#else
+   ucontext_t context_{};
++#endif
+   std::vector<u8> stack_;
+   void (*entry_)(void*) = nullptr;
+   void* arg_ = nullptr;
+diff --git a/src/base/exception_handler_posix.cpp b/src/base/exception_handler_posix.cpp
+index e131191..023afbd 100644
+--- a/src/base/exception_handler_posix.cpp
++++ b/src/base/exception_handler_posix.cpp
+@@ -30,7 +30,11 @@
+ #include <rex/bit.h>
+ #include <rex/platform.h>
+
++#if REX_PLATFORM_IOS
++#include <sys/ucontext.h>
++#else
+ #include <ucontext.h>
++#endif
+
+ #include "base/crash_report.h"
+
+diff --git a/src/base/fiber_posix.cpp b/src/base/fiber_posix.cpp
+index 56268eb..1bb11d9 100644
+--- a/src/base/fiber_posix.cpp
++++ b/src/base/fiber_posix.cpp
+@@ -17,6 +17,42 @@
+
+ namespace rex::platform {
+
++#if REX_ARM64_FIBER
++// Adapted from n-elnouby/rexglue-sdk e331c22, src/core/fiber_posix.cpp.
++// Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>, BSD 3-Clause (LICENSE).
++extern "C" void rex_arm64_fiber_swap(void* from_ctx, void* to_ctx);
++asm(
++    ".globl _rex_arm64_fiber_swap\n"
++    ".p2align 2\n"
++    "_rex_arm64_fiber_swap:\n"
++    "  stp x19, x20, [x0, #0]\n"
++    "  stp x21, x22, [x0, #16]\n"
++    "  stp x23, x24, [x0, #32]\n"
++    "  stp x25, x26, [x0, #48]\n"
++    "  stp x27, x28, [x0, #64]\n"
++    "  stp x29, x30, [x0, #80]\n"
++    "  mov x9, sp\n"
++    "  str x9, [x0, #96]\n"
++    "  stp d8, d9, [x0, #104]\n"
++    "  stp d10, d11, [x0, #120]\n"
++    "  stp d12, d13, [x0, #136]\n"
++    "  stp d14, d15, [x0, #152]\n"
++    "  ldp x19, x20, [x1, #0]\n"
++    "  ldp x21, x22, [x1, #16]\n"
++    "  ldp x23, x24, [x1, #32]\n"
++    "  ldp x25, x26, [x1, #48]\n"
++    "  ldp x27, x28, [x1, #64]\n"
++    "  ldp x29, x30, [x1, #80]\n"
++    "  ldr x9, [x1, #96]\n"
++    "  mov sp, x9\n"
++    "  ldp d8, d9, [x1, #104]\n"
++    "  ldp d10, d11, [x1, #120]\n"
++    "  ldp d12, d13, [x1, #136]\n"
++    "  ldp d14, d15, [x1, #152]\n"
++    "  ret\n"
++);
++#endif
++
+ namespace {
+ thread_local Fiber* g_current_fiber = nullptr;
+ }  // namespace
+@@ -27,9 +63,11 @@ Fiber* Fiber::GetCurrent() {
+
+ Fiber* Fiber::ConvertCurrentThread() {
+   auto f = std::make_unique<Fiber>();
++#if !REX_ARM64_FIBER
+   if (getcontext(&f->context_) == -1) {
+     return nullptr;
+   }
++#endif
+   f->is_thread_fiber_ = true;
+   g_current_fiber = f.get();
+   return f.release();
+@@ -41,6 +79,12 @@ Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
+   f->arg_ = arg;
+   f->stack_.resize(stack_size);
+
++#if REX_ARM64_FIBER
++  // The first ret enters the trampoline with an ABI-aligned stack.
++  auto* top = f->stack_.data() + f->stack_.size();
++  f->context_.sp = reinterpret_cast<uintptr_t>(top) & ~uintptr_t{15};
++  f->context_.x[11] = reinterpret_cast<uintptr_t>(&Fiber::Trampoline);
++#else
+   if (getcontext(&f->context_) == -1) {
+     return nullptr;
+   }
+@@ -48,18 +92,27 @@ Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
+   f->context_.uc_stack.ss_size = f->stack_.size();
+   f->context_.uc_link = nullptr;
+   makecontext(&f->context_, &Fiber::Trampoline, 0);
++#endif
+   return f.release();
+ }
+
+ /*static*/ void Fiber::Trampoline() {
+   Fiber* f = g_current_fiber;
+   f->entry_(f->arg_);
++#if REX_ARM64_FIBER
++  // A guest thread must transfer back to its owner; there is no caller.
++  std::terminate();
++#endif
+ }
+
+ void Fiber::SwitchTo(Fiber* target) {
+   Fiber* from = g_current_fiber;
+   g_current_fiber = target;
++#if REX_ARM64_FIBER
++  rex_arm64_fiber_swap(&from->context_, &target->context_);
++#else
+   swapcontext(&from->context_, &target->context_);
++#endif
+ }
+
+ void Fiber::Destroy() {
+diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
+index ab06f5e..dc17a9c 100644
+--- a/src/base/memory_posix.cpp
++++ b/src/base/memory_posix.cpp
+@@ -37,7 +37,11 @@
+
+ #if REX_PLATFORM_MAC
+ #include <mach/mach.h>
++#if REX_PLATFORM_IOS
++#include <mach/vm_map.h>
++#else
+ #include <mach/mach_vm.h>
++#endif
+ #include <mach/vm_region.h>
+ #endif  // REX_PLATFORM_MAC
+
+@@ -201,7 +205,12 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
+   int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+ #if REX_PLATFORM_MAC
+   if (access == PageAccess::kExecuteReadWrite || access == PageAccess::kExecuteReadOnly) {
++#if REX_PLATFORM_IOS
++    // This runtime uses ahead-of-time code and has no JIT entitlement.
++    return nullptr;
++#else
+     flags |= MAP_JIT;
++#endif
+   }
+   if (base_address) {
+     flags |= MAP_FIXED;
+@@ -279,24 +288,34 @@ bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* o
+
+ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
+ #if REX_PLATFORM_MAC
++#if REX_PLATFORM_IOS
++  vm_address_t address = reinterpret_cast<vm_address_t>(base_address);
++  vm_size_t region_size = 0;
++  constexpr auto query_region = vm_region_64;
++#else
+   mach_vm_address_t address = reinterpret_cast<mach_vm_address_t>(base_address);
+   mach_vm_size_t region_size = 0;
++  constexpr auto query_region = mach_vm_region;
++#endif
+   vm_region_basic_info_data_64_t info;
+   mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
+-  mach_port_t object_name;
++  mach_port_t object_name = MACH_PORT_NULL;
+
+   kern_return_t kr =
+-      mach_vm_region(mach_task_self(), &address, &region_size, VM_REGION_BASIC_INFO_64,
+-                     reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
++      query_region(mach_task_self(), &address, &region_size, VM_REGION_BASIC_INFO_64,
++                   reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
+   if (kr != KERN_SUCCESS) {
+     return false;
+   }
+-  if (address > reinterpret_cast<mach_vm_address_t>(base_address)) {
++  if (object_name != MACH_PORT_NULL) {
++    mach_port_deallocate(mach_task_self(), object_name);
++  }
++  if (address > reinterpret_cast<uintptr_t>(base_address)) {
+     return false;
+   }
+
+   length = static_cast<size_t>((address + region_size) -
+-                               reinterpret_cast<mach_vm_address_t>(base_address));
++                               reinterpret_cast<uintptr_t>(base_address));
+
+   if ((info.protection & (VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE)) ==
+       (VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE)) {
+diff --git a/src/base/process_resources_posix.cpp b/src/base/process_resources_posix.cpp
+index 94d3d88..eef8d48 100644
+--- a/src/base/process_resources_posix.cpp
++++ b/src/base/process_resources_posix.cpp
+@@ -24,7 +24,11 @@
+
+ #if defined(__APPLE__)
+ #include <mach/mach.h>
++#if REX_PLATFORM_IOS
++#include <mach/vm_map.h>
++#else
+ #include <mach/mach_vm.h>
++#endif
+ #include <mach/vm_region.h>
+ #endif
+
+@@ -60,16 +64,23 @@ long CountOpenDescriptors() {
+ #if defined(__APPLE__)
+
+ long CountMemoryRegions() {
++#if REX_PLATFORM_IOS
++  vm_address_t address = 0;
++  vm_size_t size = 0;
++  constexpr auto query_region = vm_region_64;
++#else
+   mach_vm_address_t address = 0;
+   mach_vm_size_t size = 0;
++  constexpr auto query_region = mach_vm_region;
++#endif
+   long regions = 0;
+   vm_region_basic_info_data_64_t info;
+   while (true) {
+     mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
+     mach_port_t object_name = MACH_PORT_NULL;
+     const kern_return_t status =
+-        mach_vm_region(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
+-                       reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
++        query_region(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
++                     reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
+     if (status != KERN_SUCCESS) {
+       break;
+     }
+diff --git a/src/base/relaunch_posix.cpp b/src/base/relaunch_posix.cpp
+index 157c9d8..14461f6 100644
+--- a/src/base/relaunch_posix.cpp
++++ b/src/base/relaunch_posix.cpp
+@@ -22,6 +22,18 @@
+ #include <rex/platform/file.h>
+
+ namespace rex::platform {
++#if REX_PLATFORM_IOS
++bool CanRelaunch() { return false; }
++
++Result<void> Relaunch(std::span<const std::string>) {
++  return Err<void>(ErrorCategory::kPlatform, "iOS does not allow launching another process");
++}
++
++Result<void> Relaunch(const std::filesystem::path&, std::span<const std::string> args,
++                      const std::filesystem::path&) {
++  return Relaunch(args);
++}
++#else
+ namespace {
+
+ Result<void> Spawn(const std::string& exe, std::span<const std::string> args,
+@@ -82,4 +94,5 @@ bool CanRelaunch() {
+   return !GetEnvironmentValue("GAMESCOPE_WAYLAND_DISPLAY").has_value();
+ }
+
++#endif
+ }  // namespace rex::platform
+diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
+index e90cd21..3829b85 100644
+--- a/thirdparty/CMakeLists.txt
++++ b/thirdparty/CMakeLists.txt
+@@ -46,6 +46,9 @@ set(REQUIRED_SUBMODULES
+ )
+
+ list(APPEND REQUIRED_SUBMODULES glslang)
++if (REXGLUE_BASE_ONLY)
++  set(REQUIRED_SUBMODULES tomlplusplus simde xxHash spdlog imgui)
++endif ()
+
+ if (REXGLUE_ENABLE_TRACY)
+   list(APPEND REQUIRED_SUBMODULES tracy)
+@@ -97,6 +100,7 @@ target_include_directories(
+ # Compiled libraries (vendored sources)
+ #=============================================================================
+
++if (NOT REXGLUE_BASE_ONLY)
+ # libmspack - LZX decompression for XEX images (lzxd.c only)
+ set(MSPACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmspack/libmspack/mspack")
+ add_library(mspack STATIC ${MSPACK_DIR}/lzxd.c)
+@@ -150,6 +154,7 @@ target_include_directories(
+               $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+ )
+ target_compile_options(tlsf PRIVATE -w)
++endif ()
+
+ # xxHash - extremely fast non-cryptographic hash (git submodule)
+ set(XXHASH_BUILD_XXHSUM OFF)
+@@ -172,6 +177,9 @@ set(SPDLOG_INSTALL OFF)
+ set(SPDLOG_SYSTEM_INCLUDES ON)
+ add_subdirectory(spdlog)
+ target_compile_options(spdlog PRIVATE -w)
++if (REXGLUE_BASE_ONLY)
++  return()
++endif ()
+
+ # disasm - PowerPC disassembler (existing local library)
+ add_subdirectory(disasm)

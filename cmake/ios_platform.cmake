@@ -26,13 +26,16 @@ function(reblue_ios_platform target)
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${mvk}"
             "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework"
         VERBATIM)
-    get_target_property(sdl_type SDL3::SDL3 TYPE)
-    if(sdl_type STREQUAL "SHARED_LIBRARY")
+    foreach(library IN ITEMS SDL3::SDL3 rex::base)
+        get_target_property(library_type ${library} TYPE)
+        if(NOT library_type STREQUAL "SHARED_LIBRARY")
+            continue()
+        endif()
         # Use the install name referenced by dyld, not the versioned build filename.
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:${target}>/Frameworks"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>"
-                "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/$<TARGET_SONAME_FILE_NAME:SDL3::SDL3>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${library}>"
+                "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/$<TARGET_SONAME_FILE_NAME:${library}>"
             VERBATIM)
-    endif()
+    endforeach()
 endfunction()

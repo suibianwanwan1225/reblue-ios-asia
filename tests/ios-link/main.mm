@@ -4,6 +4,9 @@
 #include "platform/native_window.h"
 #include <SDL3/SDL_gamepad.h>
 #include <plume_apple.h>
+#include <rex/chrono.h>
+#include <rex/input_keys.h>
+#include <rex/platform/thread.h>
 #import <QuartzCore/CAMetalLayer.h>
 
 namespace plume {
@@ -12,6 +15,9 @@ std::unique_ptr<RenderInterface> CreateVulkanInterface();
 
 int main() {
   @autoreleasepool {
+    if (!rex::Clock::GetHostTickFrequency() || !rex::ParseInputSource("PadStart") ||
+        rex::platform::Fiber::GetCurrent())
+      return 5;
     const auto docs = bd::platform::ios::DocumentsDirectory();
     const auto bundle = bd::platform::ios::BundleDirectory();
     if (docs.empty() || bundle.empty())

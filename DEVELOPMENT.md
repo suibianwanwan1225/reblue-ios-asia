@@ -25,19 +25,23 @@ git submodule update --init --recursive
 
 **只带源码就能做**：阅读和修改平台代码、整理 SDK 差异、补翻译、核对手柄输入链路。克隆不会得到本机编译器、游戏数据或可运行程序。构建前另备本地输入，不要把整套工作目录上传。
 
+**开发顺序**：优先跑通启动、画面和手柄操作。沿用已有缓存和事件处理，避免引入每帧分配、读盘或阻塞主线程的操作。先保留正确性和可测试性，拿到真机首帧时间、内存和帧耗时后再决定专项优化。
+
 ## 提交前验证
 
 从仓库根目录运行 `cmake -P tests/run.cmake`。需要 CMake 3.25+、Ninja 和 C++20 编译器；Windows 使用已加载 MSVC/Windows SDK 的 x64 开发终端。测试独立构建到 out/tests，无需游戏、ReXGlue 或手机。新增逻辑时把测试和实现放在同一次提交，失败先修再推。
 
 - [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
-- [tests/ios-link](tests/ios-link)：Mac 上运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接真实 SDL、UIKit、Metal 和三个应用桥接文件，只引用 ReXGlue 头文件，不链接桌面库。不能据此认定完整运行库、蓝牙输入或真机渲染已经通过。
+- [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26，运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接 SDL、UIKit、Metal、三个应用桥接文件和 SDK 基础库。iOS 专属改动直接在苹果环境验证，无需重新构建 Windows 游戏。
+- [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。在苹果主机上运行与 iPhone 相同的 ARM64 协程后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
+- [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备构建使用 SDK 自己的 rexbase 目标。基础库不包含游戏内核、客机内存布局或 SDL 输入驱动。
 - 渲染检查复用 [Plume 配置](cmake/ios_plume.cmake) 并引用游戏同一入口 CreateVulkanInterface。需要递归检出 thirdparty/plume。测试脚本校验并解包官方 MoltenVK 1.4.2；正式构建的 REBLUE_MOLTENVK_XCFRAMEWORK 应指向动态 MoltenVK.xcframework 目录。目标为 iPhoneOS arm64，不使用 macOS 或模拟器库。
 
 ## 下一步，按顺序
 
 1. 在 macOS/Xcode 上验证 ReXGlue 0.15 的 iOS arm64 运行库。对照旧 SDK e331c22 和 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610)，优先检查虚拟地址、线程切换、SDL UIKit 窗口。旧版基于不同 SDK，不能直接替换主线。先做不含游戏数据的最小链接测试。
-2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，解决 MoltenVK 和 SDK 动态库嵌入与加载，核对完整应用中 SDL 的依赖和签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
+2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，接入 SDK 动态库，核对完整应用中 SDL 和 MoltenVK 的加载与签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
 3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
 4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
 
@@ -62,5 +66,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | b772b89 | 主机生成目标、Windows 回归编译、6049 个资源路径、缺文件检查 | Objective-C++ 编译、手机渲染、安装和输入 |
 | [07c6193](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52420872139) | Windows 和 macOS 上 9 项测试通过。Xcode 16.4 按 C++23 编译三个 Objective-C++ 文件；iPhoneOS arm64 链接及 Info.plist 校验通过 | 未在设备上执行，未链接完整 ReXGlue |
 | [d73d441](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52421129961) | 由应用和测试共用的 CMake 规则将 SDL 3.4.14 放进 Frameworks；主程序与库的 iOS 平台标识、arm64、@rpath 依赖名和加载目录均通过检查 | 尚未验证运行时加载和签名 |
+| [c92b3f6](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52422298869) | Xcode 链接 Plume Vulkan 后端，设备测试包内 MoltenVK 1.4.2 的架构、依赖名及 Info.plist 检查通过 | 没有在设备上初始化 Vulkan 或呈现画面 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
