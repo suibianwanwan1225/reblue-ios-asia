@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。当前能运行的是 Windows 版。iOS 已有代码，尚未通过苹果端编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单，iOS 的文件、窗口和 Metal 桥接已通过设备目标链接检查。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 换电脑
 
@@ -36,7 +36,7 @@ git submodule update --init --recursive
 ## 下一步，按顺序
 
 1. 在 macOS/Xcode 上验证 ReXGlue 0.15 的 iOS arm64 运行库。对照旧 SDK e331c22 和 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610)，优先检查虚拟地址、线程切换、SDL UIKit 窗口。旧版基于不同 SDK，不能直接替换主线。先做不含游戏数据的最小链接测试。
-2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，解决 MoltenVK、SDL、SDK 动态库嵌入、加载路径和签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
+2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，解决 MoltenVK 和 SDK 动态库嵌入与加载，核对完整应用中 SDL 的依赖和签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
 3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
 4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
 
@@ -59,5 +59,7 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | --- | --- | --- |
 | d0da8dd / c596011 | 单 Asia 构建、142 个着色器编号一致，Windows 进入「新遊戲」和设置页 | 完整中文、重启返回流程 |
 | b772b89 | 主机生成目标、Windows 回归编译、6049 个资源路径、缺文件检查 | Objective-C++ 编译、手机渲染、安装和输入 |
+| [07c6193](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52420872139) | Windows 和 macOS 上 9 项测试通过。Xcode 16.4 按 C++23 编译三个 Objective-C++ 文件；iPhoneOS arm64 链接及 Info.plist 校验通过 | 未在设备上执行，未链接完整 ReXGlue |
+| [d73d441](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52421129961) | 由应用和测试共用的 CMake 规则将 SDL 3.4.14 放进 Frameworks；主程序与库的 iOS 平台标识、arm64、@rpath 依赖名和加载目录均通过检查 | 尚未验证运行时加载和签名 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
