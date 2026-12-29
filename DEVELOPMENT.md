@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。GitHub Actions 的 [第 14 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) 首次用正式应用源码和占位输入完成 iPhoneOS arm64 链接及包内检查。下一步要在家里的 Windows 电脑用自己的亚洲版文件生成输入，保留已安装的 game 目录。尚未用真实生成物编译 iOS 应用，没有可安装的 IPA。真机签名、内存权限、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单，真实编译输入已在本地预检。默认的苹果检查用占位入口，不能启动游戏。下一步是用真实输入编译，再在本机合包。签名、内存权限、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 开发顺序和文件入口
 
@@ -119,6 +119,15 @@ cmake --build out/build/win-asia --target reblue_ios_inputs reblue -j 5
 Windows 仅用 1280×720 窗口测试。在测试配置的 [ui] 节设置 fullscreen=false、fullscreen_exclusive=false、window_width=1280、window_height=720；[bd] 节设置 language="tw"。运行时另需已安装的数据目录。不要把别的电脑的绝对路径写进源码。
 
 iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 shader_cache.cpp、21 个 SPIR-V 头。REBLUE_IOS_INPUTS 指向主机构建的 generated 目录。REBLUE_IOS_CODEGEN_DIR 可改为本机的 ReXGlue 生成源码目录，默认 out/asia/generated。默认 REBLUE_IOS_GAME_DIR 指向已安装的 game 目录；仅开发小包用 REBLUE_IOS_EXTERNAL_GAME=ON。换模式用新构建目录。以上为输入约定，尚非验证通过的 Xcode 构建流程。
+
+## 无 Mac 时的手动构建
+
+默认的 Actions 不带输入，只跑公开检查。需要真实程序时，由个人仓库所有者在本地执行，要求 GitHub CLI、Python 3.9+、GnuPG 和已完成的 Windows 生成目录。每次使用新的目录名。下例用 first-asia。
+
+1. `python tools/ios/cloud_build.py prepare first-asia`：只在本地生成一次性口令和加密输入。整个 out/ios-private 目录均需保密。
+2. `python tools/ios/cloud_build.py start first-asia --repo OWNER/REPO`：确认分支与本机一致后，将密文放在未发布的 GitHub 草稿。通过两个临时 Actions Secrets 交接限时下载地址和口令，任务排队后移除。GitHub 托管的 Mac 会解密、编译；程序或编译失败日志在上传前加密，公开的密文工件保留一天。游戏目录、Apple 账号和签名文件不参与此步骤。
+3. 任务结束后运行 `python tools/ios/cloud_build.py finish first-asia`，核对版本、清理对应草稿，并下载解密到 out/ios-private/first-asia。若任务中断，核对该目录的 job.json，及时清理残留草稿和临时密钥。
+4. 成功时运行 `python tools/ios/package_ipa.py out/ios-private/first-asia/program.zip D:/reblue/game out/ios-private/reblue-unsigned.ipa`，替换游戏目录为自己的实际路径。结果仍待签名，不要发布。
 
 ## 进度记录
 

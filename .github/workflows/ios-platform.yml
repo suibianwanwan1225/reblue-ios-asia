@@ -1,12 +1,19 @@
 name: iOS platform link
 on:
   workflow_dispatch:
+    inputs:
+      input_sha256:
+        description: "Optional encrypted input SHA-256 (blank = public fixture checks)"
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 jobs:
   iphoneos:
+    if: inputs.input_sha256 == '' || (github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia' && github.run_attempt == 1)
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -27,4 +34,30 @@ jobs:
           git submodule update --init --recursive --jobs=4 -- thirdparty/plume
           git -C thirdparty/XenosRecomp submodule update --init -- thirdparty/smol-v
       - name: Test the arm64 runtime and link the application with test inputs
+        if: inputs.input_sha256 == ''
         run: bash tests/ios-link/build.sh
+      - name: Verify and decrypt temporary compiler inputs
+        if: inputs.input_sha256 != ''
+        env:
+          INPUT_URL: ${{ secrets.REBLUE_INPUT_URL }}
+          BUILD_KEY: ${{ secrets.REBLUE_BUILD_KEY }}
+          INPUT_SHA256: ${{ inputs.input_sha256 }}
+        run: bash tools/ios/transfer.sh receive
+      - name: Build the unsigned program without installed game files
+        if: inputs.input_sha256 != ''
+        run: bash tools/ios/build.sh program >out/ios-private/build.log 2>&1
+      - name: Encrypt program or build diagnostics
+        id: encrypt
+        if: always() && !cancelled() && inputs.input_sha256 != '' && hashFiles('out/ios-private/build.log') != ''
+        env:
+          BUILD_KEY: ${{ secrets.REBLUE_BUILD_KEY }}
+          BUILD_STATUS: ${{ job.status }}
+        run: bash tools/ios/transfer.sh send
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always() && steps.encrypt.outcome == 'success'
+        with:
+          name: ios-result
+          path: out/ios-private/result.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

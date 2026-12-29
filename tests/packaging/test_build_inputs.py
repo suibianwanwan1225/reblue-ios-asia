@@ -1,6 +1,7 @@
 """Exercise the Windows preflight with synthetic metadata only."""
 
 import csv
+import plistlib
 from pathlib import Path
 import struct
 import subprocess
@@ -16,6 +17,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 import check_build_inputs as preflight
 import prepare_windows_inputs as windows
 import build_inputs
+import package_ipa
 
 
 def write(path, content):
@@ -142,6 +144,37 @@ class PreflightTest(unittest.TestCase):
                 build_inputs.unpack(source, dest)
             self.assertFalse(dest.exists())
             self.assertFalse((self.root / "outside").exists())
+
+    def test_assemble_local_ipa(self):
+        source, output = self.root / "program.zip", self.root / "installed.ipa"
+        prefix = package_ipa.APP
+        exe = zipfile.ZipInfo(prefix + "reblue")
+        exe.create_system = 3
+        exe.external_attr = 0o100755 << 16
+        for bundle in ("local.reblue.check", "local.reblue.asia"):
+            with zipfile.ZipFile(source, "w") as app:
+                app.writestr(prefix + "Info.plist", plistlib.dumps({
+                    "CFBundleIdentifier": bundle, "CFBundleExecutable": "reblue",
+                    "CFBundleSupportedPlatforms": ["iPhoneOS"]}))
+                app.writestr(exe, b"synthetic")
+                for item in ("Settings.bundle/Root.plist", "gamecontrollerdb.txt",
+                             "Frameworks/librexkernel.dylib", "Frameworks/MoltenVK.framework/MoltenVK"):
+                    app.writestr(prefix + item, b"stub")
+            if bundle == "local.reblue.check":
+                with self.assertRaisesRegex(ValueError, "占位"):
+                    package_ipa.package(source, self.game, output)
+                self.assertFalse(output.exists())
+        write(self.game / ".hidden/file", "skip")
+        write(self.game / "reblue_install.marker", "skip")
+        package_ipa.package(source, self.game, output)
+        with zipfile.ZipFile(output) as ipa:
+            self.assertEqual(ipa.getinfo(exe.filename).external_attr, exe.external_attr)
+            self.assertEqual(ipa.read(prefix + "game/pack/!necessity.ipk"), self.necessity.read_bytes())
+            self.assertEqual(len([n for n in ipa.namelist() if n.startswith(prefix + "game/")]), 4)
+        with self.assertRaisesRegex(ValueError, "覆盖"):
+            package_ipa.package(source, self.game, output)
+        with self.assertRaisesRegex(ValueError, "游戏数据"):
+            package_ipa.package(output, self.game, self.root / "duplicate.ipa")
 
     def test_windows_configuration_failure_stops_build(self):
         assets = self.root / "assets/asia"

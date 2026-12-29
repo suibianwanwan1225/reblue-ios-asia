@@ -59,7 +59,7 @@ cmake --build out/build/win-asia --target reblue -j 6
 **体验要求：** 私人完整版安装后点图标直接启动，不弹桌面安装器，不选择三张盘，不手工搬文件，不在首次启动复制整套数据。仅开发小包允许手工导入。
 
 - [x] Windows 主机构建目标 `cmake --build out/build/win-asia --target reblue_ios_inputs` 通过。保留 out/asia/generated 目录，REBLUE_IOS_INPUTS 指向主机构建目录下的 generated（缓存及 21 个 SPIR-V 头）。只在本地使用，不提交生成文件。
-- [x] 增加 [Windows 生成与预检命令](../DEVELOPMENT.md#在-windows-准备-ios-输入)。合成数据验证缺件、错版、清单越界、缺少繁中资源和着色器、命令失败时停止。新脚本在家庭 Windows 环境上的实际生成待验。
+- [x] [Windows 生成与预检命令](../DEVELOPMENT.md#在-windows-准备-ios-输入) 在真实亚洲版目录通过。246 个编译输入在本地完成打包、加密、解密和解包验证；本地游戏数据共 6049 个待装入文件。
 - [x] 已写入默认内置模式：REBLUE_IOS_GAME_DIR 指向已安装的 game 目录。Windows CMake 配置测试核对了 6049 个资源的目标相对路径，不含安装标记、存档或配置。仅调试时设置 REBLUE_IOS_EXTERNAL_GAME=ON，从 Documents/game 读取。切换模式使用独立的全新构建目录。
 - [x] 已实现繁中默认值、缺文件提示、独立可写目录和跳过桌面向导。Windows 检查通过：真实数据、空文件、缺目录、繁中包检测，以及两处启动代码的 iOS 条件分支语法检查。
 - [x] Windows 和 macOS 已通过 [9 项独立测试](../tests/CMakeLists.txt)，覆盖存储、繁中资源和打包目录。提交前运行 `cmake -P tests/run.cmake`。
