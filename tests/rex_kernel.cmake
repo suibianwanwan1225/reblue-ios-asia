@@ -1,5 +1,5 @@
 # Build the SDK's real shared libraries for both the host tests and iPhoneOS link check.
-include("${CMAKE_CURRENT_LIST_DIR}/../cmake/rex_platform.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../cmake/build_rexglue_runtime.cmake")
 
 # Match rexglue_setup_target's new/delete forwarding across the executable and dylibs.
 # These asset-free checks do not need code generation or desktop runtime staging.

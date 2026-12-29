@@ -8,7 +8,7 @@ endif()
 # existing checkout with real host-generated files and installed game data.
 set(fixtures "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
 find_program(PYTHON3 python3 REQUIRED)
-execute_process(COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/fixtures.py" "${fixtures}"
+execute_process(COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/create_link_test_inputs.py" "${fixtures}"
                 COMMAND_ERROR_IS_FATAL ANY)
 set(REBLUE_IOS_CODEGEN_DIR "${fixtures}/code")
 set(REBLUE_IOS_INPUTS "${fixtures}/shaders")

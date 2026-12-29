@@ -7,7 +7,7 @@
 
 - `REXGLUE_PLATFORM_ONLY` 沿用 SDK 的 rexbase、rexppc、rexkernel 目标及其依赖，
   已提供 SDL3::SDL3 时也构建 [TitleApp 运行库](../../cmake/rex_runtime.cmake) 和静态 rexxenos，需初始化 libmspack 子模块。
-  [共用配置](../../cmake/rex_platform.cmake) 启用 rex::sdk 和 SDK 的工程函数。正式设备目标使用 NO_COPY，
+  [共用配置](../../cmake/build_rexglue_runtime.cmake) 启用 rex::sdk 和 SDK 的工程函数。正式设备目标使用 NO_COPY，
   仅从主机导入生成文件，不运行桌面工具，也不复制 macOS Vulkan 加载器。
   跳过桌面工具和 Xenos 驱动，保留应用初始化所需的 rexgpu。测试关闭 Tracy，保留初始化和退出所需的 perf/counter.cpp。
   iOS 静态编译探测不检查链接，需明确使用系统 libiconv。

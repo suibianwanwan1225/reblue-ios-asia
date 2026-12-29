@@ -2,6 +2,18 @@
 
 **接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Apple Silicon 已通过 17 项测试，覆盖 16 KiB 页内存映射、TitleApp 离屏启动和退出、临时文件只读挂载、音频回调和虚拟手柄。iPhoneOS arm64 测试包已通过 [第 12 次链接检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309)，核对了 14 个 SDK 动态库、11 个模块入口、SDL、Plume 和 MoltenVK。完整应用尚未编译和签名，没有可安装的 IPA。真机窗口、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
+## 开发顺序和文件入口
+
+先用亚洲版自带的繁中词库和字形跑通 iPhone 主菜单。实体手柄能进入设置、返回，第二次冷启动仍正常，才算跑通。随后根据实测优化启动、内存和帧耗时，再做简体中文适配，最后评估 Switch。亚洲版本体没有原生简中资源，不能直接把 `tw` 改成 `cn`。
+
+| 要查什么 | 从这里开始 |
+| --- | --- |
+| 怎么启动和选择语言 | [应用入口](src/reblue_app.cpp) 设置 iOS 默认语言和可写目录，[启动检查](src/platform/ios_documents.h) 只读取必需文件的状态 |
+| 游戏原有词库和新增界面 | [游戏词库](src/engine/text/game_text.cpp) 读取本体词条，[界面翻译](res/embed/localization.toml) 提供新增文案和备用词，[标题菜单](src/engine/menus/title_menu.cpp) 绘制新增选项 |
+| 实体手柄怎样影响游戏 | [按键写入](src/engine/input/pad_writer.cpp) 和 [虚拟手柄测试](tests/rex-platform/sdl.cpp) |
+| 怎么编译和打包 | [构建 ReXGlue 运行库](cmake/build_rexglue_runtime.cmake)、[主机生成物](cmake/ios_inputs.cmake)、[iPhone 依赖](cmake/ios_platform.cmake)、[游戏数据打包](cmake/ios_game.cmake) |
+| 没有本体能测什么 | [基础检查](tests/run.cmake)、[生成链接测试输入](tests/ios-link/create_link_test_inputs.py)、[苹果构建与检查](tests/ios-link/build.sh)。测试包不能运行游戏 |
+
 ## 换电脑
 
 先用有权限的 GitHub 账号登录，使用 Git 和公开子模块的 HTTPS 地址：
@@ -54,7 +66,7 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 下一步，按顺序
 
-1. 根工程已接入 [ReXGlue 平台配置](cmake/rex_platform.cmake)，含 rex::sdk、静态 rexxenos 和 SDK 工程函数。Linux 已用临时主机配置链接应用源码及测试桩。第 13 次检查在 Lua 的 system 调用处停止。只在 loslib.c 启用 LUA_USE_IOS 后需重新运行。
+1. 根工程已接入 [ReXGlue 平台配置](cmake/build_rexglue_runtime.cmake)，含 rex::sdk、静态 rexxenos 和 SDK 工程函数。Linux 已用临时主机配置链接应用源码及测试桩。第 13 次检查在 Lua 的 system 调用处停止。只在 loslib.c 启用 LUA_USE_IOS 后需重新运行。
 2. 按 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake) 使用同版本的主机生成物和本地 game 目录。当前 Linux 工作区没有亚洲版入口、生成源码或着色器缓存。完整应用构建后另验 SDL、MoltenVK 和 SDK 运行库加载路径、签名与内存权限。
 3. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。先用键盘验证桌面菜单。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。

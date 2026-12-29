@@ -56,7 +56,7 @@ set(REBLUE_PROFILING_ON
 
 set(REXSDK_DIR "" CACHE PATH "Path to the rexglue-sdk source tree, empty for an installed SDK")
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    include(cmake/rex_platform.cmake)
+    include(cmake/build_rexglue_runtime.cmake)
 elseif(REXSDK_DIR)
     add_subdirectory("${REXSDK_DIR}" rexglue-sdk)
 else()
