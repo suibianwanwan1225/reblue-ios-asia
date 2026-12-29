@@ -25,6 +25,14 @@ git submodule update --init --recursive
 
 **只带源码就能做**：阅读和修改平台代码、整理 SDK 差异、补翻译、核对手柄输入链路。克隆不会得到本机编译器、游戏数据或可运行程序。构建前另备本地输入，不要把整套工作目录上传。
 
+## 提交前验证
+
+从仓库根目录运行 `cmake -P tests/run.cmake`。需要 CMake 3.25+、Ninja 和 C++20 编译器；Windows 使用已加载 MSVC/Windows SDK 的 x64 开发终端。测试独立构建到 out/tests，无需游戏、ReXGlue 或手机。新增逻辑时把测试和实现放在同一次提交，失败先修再推。
+
+- [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
+- [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
+- [tests/ios-link](tests/ios-link)：Mac 上运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接真实 SDL、UIKit、Metal 和三个应用桥接文件，只引用 ReXGlue 头文件，不链接桌面库。不能据此认定完整运行库、蓝牙输入或真机渲染已经通过。
+
 ## 下一步，按顺序
 
 1. 在 macOS/Xcode 上验证 ReXGlue 0.15 的 iOS arm64 运行库。对照旧 SDK e331c22 和 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610)，优先检查虚拟地址、线程切换、SDL UIKit 窗口。旧版基于不同 SDK，不能直接替换主线。先做不含游戏数据的最小链接测试。

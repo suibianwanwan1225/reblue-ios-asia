@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.25)
+project(reblue_tests LANGUAGES CXX)
+enable_testing()
+
+add_executable(ios_storage unit/ios_storage.cpp)
+target_compile_features(ios_storage PRIVATE cxx_std_20)
+target_include_directories(ios_storage PRIVATE ../src)
+if(MSVC)
+    target_compile_options(ios_storage PRIVATE /utf-8)
+endif()
+foreach(case IN ITEMS writable blocked missing incomplete complete)
+    add_test(NAME storage.${case} COMMAND ios_storage "${case}")
+endforeach()
+
+foreach(case IN ITEMS bundled external missing empty)
+    add_test(NAME package.${case} COMMAND "${CMAKE_COMMAND}"
+        "-DCASE=${case}" "-DNINJA=${CMAKE_MAKE_PROGRAM}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/packaging/check.cmake")
+endforeach()

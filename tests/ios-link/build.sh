@@ -24,7 +24,7 @@ test -n "$header"
 tar xzf "$work/sdl.tar.gz" -C "$work"
 
 xcodebuild -version
-cmake -S tools/ios-check -B "$work/build" -G Ninja \
+cmake -S tests/ios-link -B "$work/build" -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
@@ -34,7 +34,7 @@ cmake -S tools/ios-check -B "$work/build" -G Ninja \
 cmake --build "$work/build" --target ios-check --parallel 4
 app="$work/build/ios-check.app"
 plutil -lint "$app/Info.plist"
-xcrun lipo -verify_arch arm64 "$app/ios-check"
+xcrun lipo "$app/ios-check" -verify_arch arm64
 xcrun vtool -show-build "$app/ios-check" | tee "$work/build-info.txt"
 grep -Eq 'platform +IOS$' "$work/build-info.txt"
 xcrun otool -L "$app/ios-check"
