@@ -91,6 +91,7 @@ struct TitleRowDefaults {
   f32 textGray = 0.7f;
   f64 textZ = 0.0;
   // reblue's own.
+  f32 labelFontSize = 24.0f;
   f64 footnoteFontSize = 16.0;
   float rowBandHalfWidth = 320.0f;
 };
@@ -154,7 +155,7 @@ struct AddedRow {
   const char *label;
 };
 
-// In TitleRowTextures::Row order. A texlist entry holds a name of 19
+// In TitleRows::Row order. A texlist entry holds a name of 19
 // characters at most.
 constexpr AddedRow kAddedRows[] = {
     {"rb_config_logo", "title.config"},
@@ -164,15 +165,16 @@ constexpr AddedRow kAddedRows[] = {
 constexpr const char *kRowDir = "sequence\\title\\";
 constexpr const char *kRowMount = "ui:title-rows";
 
-// The rows reblue adds, drawn the way TitleTask_Draw draws the stock ones.
-// Each is a texture under sequence\title\, composed from the [title] labels.
-// They load once per run and are restamped when the language changes.
-class TitleRowTextures {
+void PushTitleText(f32 x, f32 y, f64 size, std::u16string_view text);
+
+// Traditional Chinese uses the same game text path as the title footnote.
+// Other locales keep the original texture layout and host font metrics.
+class TitleRows {
 public:
   enum class Row : u32 { Config, DebugMenu, Exit };
 
-  static TitleRowTextures &Get() {
-    static TitleRowTextures s;
+  static TitleRows &Get() {
+    static TitleRows s;
     return s;
   }
 
@@ -181,6 +183,17 @@ public:
   void Update() {
     bd::engine::GameText::Get().SyncLocale();
     const u32 locale = bd::I18N::Get().Locale();
+    if (locale == bd::engine::kLocaleTW) {
+      if (!labels_) {
+        auto &labels = labels_.emplace();
+        for (size_t i = 0; i < labels.size(); ++i)
+          labels[i] =
+              rex::string::ToUTF16(bd::I18N::Get().Text(kAddedRows[i].label));
+        locale_ = locale;
+      }
+      return;
+    }
+    labels_.reset();
     if (!published_) {
       published_ = true;
       locale_ = locale;
@@ -201,6 +214,16 @@ public:
   }
 
   void Draw(Row row, u32 index) const {
+    if (labels_) {
+      const auto &text = (*labels_)[static_cast<size_t>(row)];
+      const f32 size = kRows.labelFontSize;
+      const f32 width =
+          bd::engine::AnimeData::TextWidth(text, size, kTitleFont);
+      const f32 y = kRows.cursorBaseY + kRows.entrySpacing * index;
+      PushTitleText((bd::engine::kScreenW - width) * 0.5f, y - size * 0.5f,
+                    size, text);
+      return;
+    }
     if (!list_.Ready())
       return;
     list_.Select(static_cast<u32>(row));
@@ -211,6 +234,7 @@ public:
 
   // After the title unloaded.
   void Reset() {
+    labels_.reset();
     list_.Reset();
     for (bd::engine::LiveTextureStamp &stamp : stamps_)
       stamp = {};
@@ -243,6 +267,7 @@ private:
     return bd::engine::BuildGuestTexture(rgba, kRowTextureW, kRowTextureH);
   }
 
+  std::optional<std::array<std::u16string, std::size(kAddedRows)>> labels_;
   bd::engine::Texlist list_{kRowDir,
                             {kAddedRows[0].texture, kAddedRows[1].texture,
                              kAddedRows[2].texture}};
@@ -409,7 +434,7 @@ void DrawVersionFootnote() {
   static const std::u16string text =
       rex::string::ToUTF16(VersionFootnote::Text());
   const f32 textW =
-      bd::engine::AnimeData::TextWidth(text, kRows.footnoteFontSize);
+      bd::engine::AnimeData::TextWidth(text, kRows.footnoteFontSize, kTitleFont);
   const f32 x = bd::engine::kScreenW - VersionFootnote::kMargin - textW;
   const f32 y =
       static_cast<f32>(bd::engine::kScreenH - VersionFootnote::kMargin -
@@ -531,7 +556,7 @@ void bd::engine::TitleTask::AttachTitle() { g_host.emplace(); }
 
 void bd::engine::TitleTask::DetachTitle() {
   TitleSettings::Get().Reset();
-  TitleRowTextures::Get().Reset();
+  TitleRows::Get().Reset();
   g_host.reset();
 }
 
@@ -603,8 +628,8 @@ REX_DETOUR(TitleTask_Draw, void, (u32 titleVA)) {
   if (state != TitleTaskState::Menu)
     return;
 
-  using Row = TitleRowTextures::Row;
-  const TitleRowTextures &rows = TitleRowTextures::Get();
+  using Row = TitleRows::Row;
+  const TitleRows &rows = TitleRows::Get();
   rows.Draw(Row::Config, ConfigIndex(title));
   if (DebugMenuAvailable())
     rows.Draw(Row::DebugMenu, DebugMenuIndex(title));
@@ -659,7 +684,7 @@ void TitleTaskUpdate_hook(u32 titleVA) {
     }
   }
 
-  TitleRowTextures::Get().Update();
+  TitleRows::Get().Update();
 
   auto &settings = TitleSettings::Get();
   settings.Update(title);

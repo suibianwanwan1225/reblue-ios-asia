@@ -5,11 +5,11 @@
  * @license   BSD 3-Clause License
  *            See LICENSE file in the project root for full license text.
  */
-#include "core/cvar_table.h"
 #include "core/i18n.h"
 
 #include "core/app_root.h"
 #include "core/logging.h"
+#include "core/settings.h"
 #include "core/toml_file.h"
 
 #include <mutex>
@@ -69,7 +69,7 @@ std::string_view CodeLower(u32 locale) {
 }
 
 std::filesystem::path OverrideFolder() {
-  const std::filesystem::path dir(bd::cvars::Get().lang_path.Get());
+  const auto dir = rex::string::to_path(GetLanguageOverridePath());
   return dir.is_absolute() ? dir : AppRootFolder() / dir;
 }
 
@@ -95,14 +95,13 @@ void I18N::LoadCatalog() {
   markers_.clear();
   fallbacks_.clear();
 
+  // An older content pack can lack languages and keys shipped in this build.
+  constexpr auto kCatalog = bd::Embedded("localization.toml");
+  MergeTOML(kCatalog.text(), "localization.toml", catalog_);
   const std::filesystem::path delivered =
       finder_ ? finder_("localization.toml") : std::filesystem::path();
-  if (MergeFile(delivered, catalog_)) {
+  if (MergeFile(delivered, catalog_))
     REXBD_INFO("i18n catalog from {}", delivered.string());
-  } else {
-    constexpr auto kCatalog = bd::Embedded("localization.toml");
-    MergeTOML(kCatalog.text(), "localization.toml", catalog_);
-  }
 
   MergeFile(OverrideFolder() / "localization.toml", catalog_);
 
@@ -186,6 +185,7 @@ void I18N::SetGameTermResolver(GameTermResolver resolver) {
 void I18N::SetContentFinder(ContentFinder finder) {
   std::lock_guard lock(mutex_);
   finder_ = std::move(finder);
+  loaded_ = false;
 }
 
 std::string I18N::LanguageName(std::string_view code) {
@@ -221,7 +221,7 @@ std::string I18N::Text(std::string_view key) {
   if (!loaded_)
     LoadCatalog();
 
-  if (bd::cvars::Get().i18n_keys.Get())
+  if (ShowTranslationKeys())
     return KeyMarker(key);
 
   const std::string_view code = CodeLower(localeId_);

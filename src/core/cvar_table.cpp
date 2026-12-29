@@ -113,4 +113,10 @@ std::string GetUpdateURL() {
                             ".toml";
 }
 
+std::string GetLanguageOverridePath() {
+  return cvars::Get().lang_path.Get();
+}
+
+bool ShowTranslationKeys() { return cvars::Get().i18n_keys.Get(); }
+
 } // namespace bd

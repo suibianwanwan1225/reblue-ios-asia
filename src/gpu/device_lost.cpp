@@ -11,7 +11,6 @@
 #include "gpu/device.h"
 
 #include <atomic>
-#include <format>
 
 #include <plume_render_interface.h>
 #if defined(REBLUE_D3D12)
@@ -20,6 +19,7 @@
 #include <plume_vulkan.h>
 #endif
 
+#include "core/i18n.h"
 #include "core/logging.h"
 #include <rex/app/app.h>
 #include "gpu/dred.h"
@@ -71,10 +71,8 @@ bool ReportDeviceLost(const char *context, const char *reason, u32 code) {
   LogDredReport(context);
   rex::log::Flush();
   bd::platform::HostUI::ShowFatal(
-      "Graphics Device Lost",
-      std::format("The graphics device was lost, so reblue has to close.\n\n"
-                  "Reason: {} ({:#010x})",
-                  reason, code));
+      bd::I18N::Get().Text("error.graphics.title"),
+      bd::I18N::Get().Fmt("error.graphics.body", reason, code));
   rex::app::RequestShutdown(1);
   return true;
 }

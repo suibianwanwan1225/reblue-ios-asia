@@ -47,10 +47,7 @@ namespace {
 constexpr u32 kMaxChainEntries = 4096;
 constexpr u32 kAnimeVarTrackCap = 512;
 
-// The last two arguments of bdTextCalcWidth. A negative font index selects the
-// active font.
 constexpr u32 kProportional = 1;
-constexpr u32 kActiveFont = 0xFFFFFFFFu;
 constexpr std::u16string_view kEllipsis = u"...";
 
 size_t FittingPrefix(std::u16string_view word, int fontWidth, f32 maxWidth) {
@@ -120,11 +117,11 @@ std::u16string FitWithEllipsis(std::u16string_view text, int fontWidth,
 
 } // namespace
 
-f32 AnimeData::TextWidth(std::u16string_view text, f64 fontWidth) {
+f32 AnimeData::TextWidth(std::u16string_view text, f64 fontWidth, u32 font) {
   rex::ppc::StackFrame frame;
   const u32 addr = frame.PushWideString(text).GetGuestAddress();
   return static_cast<f32>(
-      TextCalcWidth(fontWidth, addr, kProportional, kActiveFont));
+      TextCalcWidth(fontWidth, addr, kProportional, font));
 }
 
 f32 AnimeData::Length() const {

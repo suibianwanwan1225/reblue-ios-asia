@@ -147,7 +147,7 @@ private:
 
   // How OnInit resolved XCONFIG_USER_LANGUAGE, logged in OnTitleLaunch.
   bd::platform::UserLanguage language_;
-  std::string location_warning_;
+  bool outside_install_ = false;
 
   std::unique_ptr<bd::gpu::ImGuiOverlayDrawer> overlay_drawer_;
   std::optional<std::filesystem::path> handoff_exe_;

@@ -18,6 +18,9 @@ UpdateChannel GetUpdateChannel();
 
 std::string GetUpdateURL();
 
+std::string GetLanguageOverridePath();
+bool ShowTranslationKeys();
+
 // The ratio BD's render target is fit to inside the window. Every mode but
 // Original reprojects the scene to hold the vertical view while the 2D layer
 // stays centered on its design canvas. Auto takes the window's own ratio, and

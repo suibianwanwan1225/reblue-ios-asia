@@ -12,6 +12,10 @@ foreach(case IN ITEMS writable blocked missing incomplete complete)
     add_test(NAME storage.${case} COMMAND ios_storage "${case}")
 endforeach()
 
+add_test(NAME embed.resize COMMAND "${CMAKE_COMMAND}"
+    "-DNINJA=${CMAKE_MAKE_PROGRAM}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/embedding/check_text_size.cmake")
+
 foreach(case IN ITEMS bundled external missing empty)
     add_test(NAME package.${case} COMMAND "${CMAKE_COMMAND}"
         "-DCASE=${case}" "-DNINJA=${CMAKE_MAKE_PROGRAM}"

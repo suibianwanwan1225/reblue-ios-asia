@@ -56,6 +56,7 @@ app="$work/link/app/reblue.app"
 plutil -lint "$app/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = local.reblue.check
 test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = reblue
+test "$(plutil -extract CFBundleDevelopmentRegion raw "$app/Info.plist")" = zh-Hant
 cmp thirdparty/gamecontrollerdb/gamecontrollerdb.txt "$app/gamecontrollerdb.txt"
 for item in default.xex bd_boot.ini 'pack/!necessity.ipk' pack/packmem_tw.ipk; do
   cmp "$work/link/fixtures/game/$item" "$app/game/$item"

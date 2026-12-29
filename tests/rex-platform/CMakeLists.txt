@@ -28,6 +28,19 @@ if(REBLUE_TEST_REX_KERNEL)
     reblue_link_rex_test(rex-memory rex::kernel)
     target_include_directories(rex-memory PRIVATE ../support)
     if(SDL_SOURCE)
+        include("../../cmake/embed.cmake")
+        set(catalog_dir "${CMAKE_CURRENT_BINARY_DIR}/translations")
+        configure_file(../../res/embed/localization.toml
+            "${catalog_dir}/res/localization.toml" COPYONLY)
+        reblue_embed_directory(ROOT "${catalog_dir}/res"
+            HEADER "${catalog_dir}/embedded.h" SOURCES_VAR catalog_sources)
+        add_executable(reblue-translations traditional_chinese.cpp
+            ../../src/core/i18n.cpp ../../src/core/toml_file.cpp ${catalog_sources})
+        reblue_link_rex_test(reblue-translations rex::xam)
+        target_link_libraries(reblue-translations PRIVATE rex::base tomlplusplus)
+        target_include_directories(reblue-translations PRIVATE
+            ../support ../../src "${REXSDK_DIR}/tests" "${catalog_dir}")
+        add_test(NAME translations.traditional_chinese COMMAND reblue-translations)
         add_executable(rex-sdl sdl.cpp)
         reblue_link_rex_test(rex-sdl rex::base)
         reblue_test_sdl_drivers(rex-sdl)

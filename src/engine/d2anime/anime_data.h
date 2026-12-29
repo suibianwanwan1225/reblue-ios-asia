@@ -98,8 +98,11 @@ public:
                                            int fontWidth, f32 maxWidth,
                                            size_t maxLines);
 
-  // Drawn width of the text in the active font at fontWidth.
-  static f32 TextWidth(std::u16string_view text, f64 fontWidth);
+  // bdTextCalcWidth selects the active font for a negative index. Callers
+  // drawing with an explicit font must measure with the same index.
+  static constexpr u32 kActiveFont = 0xFFFFFFFFu;
+  static f32 TextWidth(std::u16string_view text, f64 fontWidth,
+                       u32 font = kActiveFont);
 };
 
 } // namespace bd::engine

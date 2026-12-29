@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
-#include <format>
 #include <future>
 #include <memory>
 #include <optional>
@@ -132,9 +131,17 @@ rex::Result<void> ReblueApp::OnInit() {
       !error.empty())
     return rex::Err<void>(rex::ErrorCategory::kConfig, error);
 #endif
-  if (!location_warning_.empty())
-    GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue",
-                        location_warning_);
+  // The profile has now been read. The first warning can precede the game
+  // mount and the installer, so resolve its language here.
+  bd::engine::GameText::Get().SyncLocale();
+  if (outside_install_) {
+    const auto warning = bd::I18N::Get().Fmt(
+        "error.startup.outside_install", rex::string::PathToUTF8(install_root_));
+    if (rex::platform::IsDebuggerAttached())
+      REXBD_WARN("{}", warning);
+    else
+      GetUI().ShowMessage(rex::MessageType::kWarning, "re:Blue", warning);
+  }
   bd::engine::Bindings::Get().Init(GetInput());
   bd::engine::Bindings::Get().Register();
   bd::SettingsMigration::Apply();
@@ -424,16 +431,7 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
 
 #if REX_PLATFORM_WIN32
   const auto program_dir = rex::platform::GetExecutableFolder();
-  if (program_dir != install_root_) {
-    const auto warning =
-        std::format("Warning: re:Blue is running outside of its install "
-                    "directory. Please run the exe from {}",
-                    install_root_.string());
-    if (rex::platform::IsDebuggerAttached())
-      REXBD_WARN("{}", warning);
-    else
-      location_warning_ = warning;
-  }
+  outside_install_ = program_dir != install_root_;
 #endif
 
 #if defined(REBLUE_PLATFORM_IOS)
@@ -494,7 +492,7 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
 
   if (!CreateDevice())
     return rex::Err<void>(rex::ErrorCategory::kRuntime,
-                          "native renderer initialization failed");
+                          bd::I18N::Get().Text("error.startup.renderer"));
   return rex::Ok();
 }
 

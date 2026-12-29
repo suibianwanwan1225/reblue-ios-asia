@@ -23,6 +23,7 @@
 #include <rex/platform/file.h>
 #include <rex/platform/process.h>
 #include <rex/settings_registry.h>
+#include <rex/string/text.h>
 #include <rex/ui/ui_system.h>
 
 #include "core/app_root.h"
@@ -61,12 +62,12 @@ void ReblueApp::RestampInstall(const bd::installer::InstallConfig &cfg) {
 void ReblueApp::BeginUpgrade(const bd::installer::InstallConfig &cfg) {
   constexpr u32 kAcceptButton = 0;
   bd::engine::GameText::Get().SyncLocale();
+  const auto install_path = rex::string::PathToUTF8(cfg.install_root);
   const std::string body =
       cfg.app_version.empty()
-          ? bd::I18N::Get().Fmt("upgrade.body_unknown",
-                                cfg.install_root.string(),
+          ? bd::I18N::Get().Fmt("upgrade.body_unknown", install_path,
                                 REBLUE_VERSION_STRING)
-          : bd::I18N::Get().Fmt("upgrade.body", cfg.install_root.string(),
+          : bd::I18N::Get().Fmt("upgrade.body", install_path,
                                 cfg.app_version, REBLUE_VERSION_STRING);
   upgrade_prompt_pending_ = true;
   GetUI().ShowPrompt(
@@ -88,9 +89,9 @@ void ReblueApp::FinishUpgrade(const bd::installer::InstallConfig &cfg) {
   std::string copy_error;
   if (!bd::installer::CopyProgramTo(cfg.install_root, copy_error)) {
     bd::platform::HostUI::ShowFatal(
-        "Upgrade failed", "Could not copy " + copy_error + " into " +
-                              cfg.install_root.string() +
-                              "\n\nThe installed version is untouched.");
+        bd::I18N::Get().Text("error.install.upgrade_title"),
+        bd::I18N::Get().Fmt("error.install.upgrade", copy_error,
+                            rex::string::PathToUTF8(cfg.install_root)));
     rex::app::RequestShutdown(1);
     return;
   }
@@ -112,11 +113,9 @@ bool ReblueApp::PrepareSetup() {
         GetTitleRuntime().GetTitlePaths().game_root.Get();
     if (!std::filesystem::exists(game_root / "default.xex")) {
       bd::platform::HostUI::ShowFatal(
-          "reblue - invalid game directory",
-          "Path '" + game_root.string() +
-              "' does not contain default.xex. "
-              "Pass the directory that contains default.xex (typically the "
-              "'base' subdirectory of an installed copy).");
+          bd::I18N::Get().Text("error.startup.invalid_game_title"),
+          bd::I18N::Get().Fmt("error.startup.invalid_game",
+                              rex::string::PathToUTF8(game_root)));
       rex::app::RequestShutdown(1);
       return false;
     }
@@ -176,10 +175,8 @@ bool ReblueApp::PrepareSetup() {
 #ifdef REBLUE_BUILD_INSTALLER
   if (bd::cvars::Get().no_installer.Get()) {
     bd::platform::HostUI::ShowFatal(
-        "reblue - game not installed",
-        "Game not installed. Either run without --no-installer to launch the "
-        "installer, or pass the installed game directory as the first "
-        "argument.");
+        bd::I18N::Get().Text("error.startup.missing_game_title"),
+        bd::I18N::Get().Text("error.startup.missing_game"));
     rex::app::RequestShutdown(1);
     return false;
   }
@@ -205,9 +202,8 @@ bool ReblueApp::PrepareSetup() {
   // No built-in installer: the external reBlue launcher performs the install,
   // writing the install record that InstallConfig::Read consumes above.
   bd::platform::HostUI::ShowFatal(
-      "reblue - game not installed",
-      "No installed game was found. Install reblue with the reBlue launcher, "
-      "or pass the installed game directory as the first argument.");
+      bd::I18N::Get().Text("error.startup.missing_game_title"),
+      bd::I18N::Get().Text("error.startup.missing_launcher_install"));
   rex::app::RequestShutdown(1);
   return false;
 #endif
@@ -237,15 +233,17 @@ void ReblueApp::RunHandoff() {
       !launched) {
     REXBD_ERROR("handoff relaunch failed: {}", launched.error().message);
     bd::platform::HostUI::ShowFatal(
-        "Could not start re:Blue",
-        "Run " + handoff_exe_->string() + " by hand.");
+        bd::I18N::Get().Text("error.startup.relaunch_title"),
+        bd::I18N::Get().Fmt("error.startup.relaunch",
+                            rex::string::PathToUTF8(*handoff_exe_)));
   }
 }
 
 bool ReblueApp::BeginPreTitleUI() {
   if (!CreateDevice()) {
-    bd::platform::HostUI::ShowFatal("reblue - renderer init failed",
-                                    "Failed to initialize the renderer.");
+    bd::platform::HostUI::ShowFatal(
+        bd::I18N::Get().Text("error.startup.renderer_title"),
+        bd::I18N::Get().Text("error.startup.renderer"));
     rex::app::RequestShutdown(1);
     return false;
   }
@@ -272,11 +270,11 @@ void ReblueApp::FinishInstaller(bool completed,
   if (!bd::installer::CopyProgramTo(install_root_, copy_error)) {
     const auto answer = REX_UI()->ShowChoice(
         {.type = rex::MessageType::kError,
-         .title = "Install failed",
-         .body = "Could not copy " + copy_error + " into " +
-                 install_root_.string() +
-                 "\n\nNothing was recorded, so a retry starts over.",
-         .buttons = {"Retry", "Quit"}});
+         .title = bd::I18N::Get().Text("error.install.title"),
+         .body = bd::I18N::Get().Fmt("error.install.copy", copy_error,
+                                     rex::string::PathToUTF8(install_root_)),
+         .buttons = {bd::I18N::Get().Text("error.install.retry"),
+                     bd::I18N::Get().Text("installer.button.quit")}});
     if (answer && *answer == 0) {
       rex::app::RequestRestart(bd::platform::WarmReboot::Get().Args());
       return;

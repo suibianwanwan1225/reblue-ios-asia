@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.25)
+
+# A translation edit changes both the byte array and the size in embedded.h.
+# Configure only once so a missing incremental dependency cannot go unnoticed.
+set(build "${CMAKE_CURRENT_BINARY_DIR}/embed-test")
+set(input "${build}/catalog/localization.toml")
+file(WRITE "${input}" "test")
+execute_process(COMMAND "${CMAKE_COMMAND}" -G Ninja "-DCMAKE_MAKE_PROGRAM=${NINJA}"
+    -S "${CMAKE_CURRENT_LIST_DIR}" -B "${build}" COMMAND_ERROR_IS_FATAL ANY)
+foreach(label IN ITEMS "test" "設定" "A")
+    file(WRITE "${input}" "${label}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" COMMAND_ERROR_IS_FATAL ANY)
+    file(SIZE "${input}" bytes)
+    file(READ "${build}/embedded.h" header)
+    if(NOT header MATCHES "bd_embed_localization_toml, ${bytes}[}]")
+        message(FATAL_ERROR "embedded.h did not pick up the new size (${bytes} bytes)")
+    endif()
+    file(READ "${build}/embed/localization_toml.cpp" source)
+    string(HEX "${label}" hex)
+    string(REGEX REPLACE "(..)" "0x\\1," payload "${hex}")
+    string(FIND "${source}" "{${payload}}" offset)
+    if(offset LESS 0)
+        message(FATAL_ERROR "Compiled translation bytes are stale")
+    endif()
+endforeach()

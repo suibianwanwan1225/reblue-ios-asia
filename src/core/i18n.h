@@ -116,8 +116,7 @@ public:
 
   void SetGameTermResolver(GameTermResolver resolver);
 
-  // Read on the next catalog load. A catalog loaded before the packs were
-  // mounted stays as it is.
+  // Invalidate any catalog loaded by dialogs before the packs were mounted.
   void SetContentFinder(ContentFinder finder);
 
 private:

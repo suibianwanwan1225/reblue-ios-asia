@@ -45,6 +45,7 @@ git submodule update --init --recursive
 
 - [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
+- [翻译增量构建](tests/embedding/check_text_size.cmake) 在不手动重新配置的情况下，检查文本改长、改短后嵌入数据和长度是否同步更新。
 - [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26、Python 3、CMake 和 Ninja，运行 `bash tests/ios-link/build.sh`，或手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。现在由测试工程直接引入根工程并构建 reblue。只在 out/ios-check/link/fixtures 生成无游戏逻辑的链接桩、空着色器和四个占位资源。测试标识为 local.reblue.check，调用入口即中止，不能用作安装包。检查 Info.plist、包内 game 目录、手柄映射表、SDL_RunApp、[运行库清单](cmake/rex_runtime.cmake)、11 个模块入口和 MoltenVK。
 - [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。启用 REBLUE_TEST_REX_KERNEL 后直接链接 SDK，增加 GuestAddressSpace 共享读写、页面保护和释放重建检查。Apple Silicon 上显式使用 iOS 协程和内存映射后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
 - [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备检查嵌入 SDK 动态库，文件系统、XAM、XBDM、内核、UI、输入、音频、图形和三个 SDL3 驱动由 SDK 从 rexbase 所在的 Frameworks 目录按名称加载。
@@ -60,7 +61,7 @@ cmake --build out/ios-check/linux --parallel 4
 ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 ```
 
-传入 `-DSDL_SOURCE="$PWD/out/ios-check/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF` 增加 SDL 动态模块测试。源码包的下载位置和校验值见 [build.sh](tests/ios-link/build.sh)。Linux 无桌面依赖的环境可加 `-DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF`。虚拟手柄测试使用 dummy 视频后端，检查 START、四方向、A/B、按下只报告一次、按住时断连及重连复位。
+传入 `-DSDL_SOURCE="$PWD/out/ios-check/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF` 增加 SDL 动态模块和[繁中词表测试](tests/rex-platform/traditional_chinese.cpp)。源码包的下载位置和校验值见 [build.sh](tests/ios-link/build.sh)。Linux 无桌面依赖的环境可加 `-DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF`。虚拟手柄测试使用 dummy 视频后端，检查 START、四方向、A/B、按下只报告一次、按住时断连及重连复位。
 
 [应用初始化测试](tests/rex-platform/runtime.cpp) 使用与游戏相同的[系统需求](src/app_requirements.h)，从 TitleApp::Init 走到运行阶段，处理一帧事件再退出。SDK 把 dummy 视频视为没有显示器，故此项用 SDL offscreen 窗口和 dummy 音频。主机测试关闭 SDL_OPENGLES，防止 macOS 自动选择依赖 EGL 的离屏上下文。主机传入 `--gpu.driver=none` 避免创建 Vulkan 窗口，验证无 Xenos 驱动时的帧计数、只读 game: 挂载及音频回调。使用临时文件和空代码模块，不调用 LaunchTitle。
 
@@ -68,7 +69,7 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 1. 根工程已接入 [ReXGlue 平台配置](cmake/build_rexglue_runtime.cmake)，含 rex::sdk、静态 rexxenos 和 SDK 工程函数。Linux 已用临时主机配置链接应用源码及测试桩。第 13 次检查在 Lua 的 system 调用处停止。只在 loslib.c 启用 LUA_USE_IOS 后需重新运行。
 2. 按 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake) 使用同版本的主机生成物和本地 game 目录。当前 Linux 工作区没有亚洲版入口、生成源码或着色器缓存。完整应用构建后另验 SDL、MoltenVK 和 SDK 运行库加载路径、签名与内存权限。
-3. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。先用键盘验证桌面菜单。
+3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
 
 ## 构建边界
