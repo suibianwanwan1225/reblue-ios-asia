@@ -66,7 +66,9 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] [苹果主机 SDL 驱动与设备包检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52438524798) 已通过。主机使用 dummy 视频后端和虚拟手柄。设备包已核对 UIKit 启动入口、UI 和 HID 模块及两个 SDL 驱动的接口导出。真机窗口、Metal 画面和实体手柄留到第 5 节验收。
 - [x] Linux 通过 [TitleApp 初始化和退出测试](../tests/rex-platform/runtime.cpp)，已接入文件系统、XAM、XBDM、音频及 SDL 音频驱动、图形系统和应用库。离屏测试验证临时数据目录只读、音频回调和帧计数，未执行游戏代码。
 - [x] [第 12 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309) 已通过。Apple Silicon 的 17 项测试包含 TitleApp 初始化和退出，iPhoneOS arm64 已验证 14 个 SDK 动态库、11 个模块入口和依赖。主机只测离屏窗口和静音帧。
-- [ ] 在根 CMake 工程接入已测试的运行库，补齐应用使用的 rex::sdk、静态 rexxenos 和 SDK 构建函数。使用匹配的主机生成源码、着色器缓存和 SPIR-V 头，在 macOS 用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
+- [x] 在根 CMake 工程接入已测试的运行库，补齐应用使用的 rex::sdk、静态 rexxenos 和 SDK 构建函数。Linux 主机通过应用源码与临时链接桩的链接检查。
+- [ ] 使用 [无本体测试输入](../tests/ios-link/fixtures.py) 做根工程的 iPhoneOS arm64 链接检查，核对应用资源布局和内嵌依赖。
+- [ ] 使用匹配的主机生成源码、着色器缓存和 SPIR-V 头，在 macOS 用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
 
 ## 中文界面检查（适配后、真机验收前）

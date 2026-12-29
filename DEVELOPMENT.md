@@ -33,7 +33,7 @@ git submodule update --init --recursive
 
 - [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
-- [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26，运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接 SDL、UIKit、Metal、三个应用桥接文件以及 SDK 的 rexbase、rexppc 和 rexkernel。使用与应用相同的 REX_TITLE_APP_MAIN 宏和[运行库清单](cmake/rex_runtime.cmake)，检查 SDL_RunApp 导入、14 个 SDK 动态库和 11 个动态加载模块的 ReXCreateInterface 导出。iOS 专属改动直接在苹果环境验证，无需重新构建 Windows 游戏。
+- [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26、Python 3、CMake 和 Ninja，运行 `bash tests/ios-link/build.sh`，或手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。现在由测试工程直接引入根工程并构建 reblue。只在 out/ios-check/link/fixtures 生成无游戏逻辑的链接桩、空着色器和四个占位资源。测试标识为 local.reblue.check，调用入口即中止，不能用作安装包。检查 Info.plist、包内 game 目录、手柄映射表、SDL_RunApp、[运行库清单](cmake/rex_runtime.cmake)、11 个模块入口和 MoltenVK。
 - [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。启用 REBLUE_TEST_REX_KERNEL 后直接链接 SDK，增加 GuestAddressSpace 共享读写、页面保护和释放重建检查。Apple Silicon 上显式使用 iOS 协程和内存映射后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
 - [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备检查嵌入 SDK 动态库，文件系统、XAM、XBDM、内核、UI、输入、音频、图形和三个 SDL3 驱动由 SDK 从 rexbase 所在的 Frameworks 目录按名称加载。
 - 渲染检查复用 [Plume 配置](cmake/ios_plume.cmake) 并引用游戏同一入口 CreateVulkanInterface。需要递归检出 thirdparty/plume。测试脚本校验并解包官方 MoltenVK 1.4.2；正式构建的 REBLUE_MOLTENVK_XCFRAMEWORK 应指向动态 MoltenVK.xcframework 目录。目标为 iPhoneOS arm64，不使用 macOS 或模拟器库。
@@ -54,7 +54,7 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 下一步，按顺序
 
-1. 把已验证的运行库接入根 CMake 工程。当前 `REXGLUE_PLATFORM_ONLY` 在创建 `rex::sdk` 和引入 `rexglue_project.cmake` 前返回，正式应用还依赖这两项及静态 `rexxenos`。核对 `rexglue_setup_host_library`、`rexglue_setup_target` 与 `NO_COPY`，继续跳过桌面工具和 Xenos 图形驱动。
+1. 根工程已接入 [ReXGlue 平台配置](cmake/rex_platform.cmake)，含 rex::sdk、静态 rexxenos 和 SDK 工程函数。Linux 已用临时主机配置链接应用源码及测试桩。新 iPhoneOS 检查待运行，不能沿用旧测试入口的成功结果。
 2. 按 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake) 使用同版本的主机生成物和本地 game 目录。当前 Linux 工作区没有亚洲版入口、生成源码或着色器缓存。完整应用构建后另验 SDL、MoltenVK 和 SDK 运行库加载路径、签名与内存权限。
 3. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。先用键盘验证桌面菜单。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
@@ -70,7 +70,7 @@ cmake --build out/build/win-asia --target reblue_ios_inputs reblue -j 5
 
 Windows 仅用 1280×720 窗口测试。在测试配置的 [ui] 节设置 fullscreen=false、fullscreen_exclusive=false、window_width=1280、window_height=720；[bd] 节设置 language="tw"。运行时另需已安装的数据目录。不要把别的电脑的绝对路径写进源码。
 
-iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 shader_cache.cpp、21 个 SPIR-V 头。REBLUE_IOS_INPUTS 指向主机构建的 generated 目录。默认 REBLUE_IOS_GAME_DIR 指向已安装的 game 目录；仅开发小包用 REBLUE_IOS_EXTERNAL_GAME=ON。换模式用新构建目录。以上为输入约定，尚非验证通过的 Xcode 构建流程。
+iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 shader_cache.cpp、21 个 SPIR-V 头。REBLUE_IOS_INPUTS 指向主机构建的 generated 目录。REBLUE_IOS_CODEGEN_DIR 可改为本机的 ReXGlue 生成源码目录，默认 out/asia/generated。默认 REBLUE_IOS_GAME_DIR 指向已安装的 game 目录；仅开发小包用 REBLUE_IOS_EXTERNAL_GAME=ON。换模式用新构建目录。以上为输入约定，尚非验证通过的 Xcode 构建流程。
 
 ## 进度记录
 

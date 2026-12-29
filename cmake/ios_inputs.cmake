@@ -1,6 +1,8 @@
 # Consume desktop-generated sources. Never run a target arm64 tool on the host.
 set(REBLUE_IOS_INPUTS "" CACHE PATH "Host Asia build's generated shader directory")
-set(REXGLUE_ENTRYPOINT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/out/asia/generated")
+set(REBLUE_IOS_CODEGEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/out/asia/generated" CACHE PATH
+    "Host Asia build's generated ReXGlue source directory")
+set(REXGLUE_ENTRYPOINT_INCLUDE_DIR "${REBLUE_IOS_CODEGEN_DIR}")
 if(NOT EXISTS "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}/sources.cmake" OR
    NOT EXISTS "${REBLUE_IOS_INPUTS}/shader_cache.cpp")
     message(FATAL_ERROR "Build reblue_ios_inputs on the host first, then point REBLUE_IOS_INPUTS at its generated directory.")

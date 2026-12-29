@@ -1,12 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7cb5de8..545ddef 100644
+index 7cb5de8..77a9f04 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -45,6 +45,7 @@ endif ()
  set(CMAKE_FOLDER "sdk")
 
  option(REXGLUE_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
-+option(REXGLUE_PLATFORM_ONLY "Build the kernel and optional SDL app runtime for platform validation" OFF)
++option(REXGLUE_PLATFORM_ONLY "Build the kernel and optional SDL application SDK without host tools" OFF)
  option(REXGLUE_BUILD_PPC_TESTS "Build PPC instruction tests" OFF)
  option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
  option(REXGLUE_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
@@ -31,7 +31,7 @@ index 7cb5de8..545ddef 100644
  if (REXGLUE_ENABLE_TSAN)
    string(APPEND REX_OUTPUT_DIR "-tsan")
  endif ()
-@@ -311,6 +317,21 @@ add_compile_options(
+@@ -311,6 +317,24 @@ add_compile_options(
  )
 
  add_subdirectory(src/base)
@@ -39,6 +39,7 @@ index 7cb5de8..545ddef 100644
 +  add_subdirectory(src/ppc)
 +  add_subdirectory(src/kernel)
 +  if (TARGET SDL3::SDL3)
++    add_subdirectory(src/xenos)
 +    add_subdirectory(src/filesystem)
 +    add_subdirectory(src/gpu)
 +    add_subdirectory(src/apu)
@@ -47,6 +48,8 @@ index 7cb5de8..545ddef 100644
 +    add_subdirectory(src/xam)
 +    add_subdirectory(src/xbdm)
 +    add_subdirectory(src/app)
++    include(cmake/rexglue_sdk.cmake)
++    include(cmake/rexglue_project.cmake)
 +  endif ()
 +  return()
 +endif ()

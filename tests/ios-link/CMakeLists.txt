@@ -1,19 +1,24 @@
 cmake_minimum_required(VERSION 3.25)
-project(ReblueIOSCheck LANGUAGES C CXX OBJC OBJCXX)
+project(ReblueIOSCheck LANGUAGES C CXX)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" OR NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
     message(FATAL_ERROR "Use the iPhoneOS arm64 toolchain")
 endif()
 
-get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-include("${repo}/cmake/ios_platform.cmake")
-include("${repo}/cmake/ios_plume.cmake")
-include("../rex_kernel.cmake")
-reblue_ios_plume()
-add_executable(ios-check MACOSX_BUNDLE main.mm)
-reblue_link_rex_app(ios-check)
-target_link_libraries(ios-check PRIVATE plume)
-reblue_ios_platform(ios-check)
-set_target_properties(ios-check PROPERTIES
-    MACOSX_BUNDLE_GUI_IDENTIFIER local.reblue.check
-    MACOSX_BUNDLE_INFO_PLIST "${repo}/res/ios/Info.plist.in"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING 1.0.0 MACOSX_BUNDLE_BUNDLE_VERSION 1)
+# Keep all fixtures private to this test build, including in a developer's
+# existing checkout with real host-generated files and installed game data.
+set(fixtures "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
+find_program(PYTHON3 python3 REQUIRED)
+execute_process(COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/fixtures.py" "${fixtures}"
+                COMMAND_ERROR_IS_FATAL ANY)
+set(REBLUE_IOS_CODEGEN_DIR "${fixtures}/code")
+set(REBLUE_IOS_INPUTS "${fixtures}/shaders")
+set(REBLUE_IOS_GAME_DIR "${fixtures}/game")
+set(REBLUE_IOS_EXTERNAL_GAME OFF)
+set(REBLUE_IOS_BUNDLE_ID local.reblue.check)
+add_subdirectory(../.. app)
+if(TARGET rex::rexglue OR TARGET rexgpu-xenos-vulkan OR TARGET XenosRecomp)
+    message(FATAL_ERROR "Unexpected desktop tool or Xenos driver in the iOS application")
+endif()
+foreach(target reblue reblue_generated reblue_asia_recompiled)
+    target_compile_definitions(${target} PRIVATE REBLUE_LINK_TEST)
+endforeach()

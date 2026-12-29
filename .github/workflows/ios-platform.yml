@@ -6,7 +6,7 @@ permissions:
 jobs:
   iphoneos:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -21,7 +21,10 @@ jobs:
           echo "DEVELOPER_DIR=${selected:?Xcode 26 required}" >> "$GITHUB_ENV"
       - name: Test host-side startup and packaging
         run: cmake -P tests/run.cmake
-      - name: Get pinned Plume and Vulkan dependencies
-        run: git submodule update --init --recursive thirdparty/plume
-      - name: Test the arm64 runtime and link iPhone app modules and graphics
+      - name: Get the application dependencies without desktop shader tools
+        run: |
+          git submodule update --init --jobs=4 -- thirdparty/{lua,picosha2,sol2,tomlplusplus,XenosRecomp}
+          git submodule update --init --recursive --jobs=4 -- thirdparty/plume
+          git -C thirdparty/XenosRecomp submodule update --init -- thirdparty/smol-v
+      - name: Test the arm64 runtime and link the application with test inputs
         run: bash tests/ios-link/build.sh

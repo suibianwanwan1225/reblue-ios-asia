@@ -44,22 +44,28 @@ fetch mvk-1.4.2.tar https://github.com/KhronosGroup/MoltenVK/releases/download/v
 mvk=MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework
 tar xf "$work/mvk-1.4.2.tar" -C "$work" "$mvk" MoltenVK/LICENSE
 
-cmake -S tests/ios-link -B "$work/build" -G Ninja \
+cmake -S tests/ios-link -B "$work/link" -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DREXSDK_DIR="$rex" \
   -DREBLUE_MOLTENVK_XCFRAMEWORK="$work/$mvk" \
   "${sdl_args[@]}"
-cmake --build "$work/build" --target ios-check --parallel 4 -- -k 5
-app="$work/build/ios-check.app"
+cmake --build "$work/link" --target reblue --parallel 4 -- -k 8
+app="$work/link/app/reblue.app"
 plutil -lint "$app/Info.plist"
+test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = local.reblue.check
+test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = reblue
+cmp thirdparty/gamecontrollerdb/gamecontrollerdb.txt "$app/gamecontrollerdb.txt"
+for item in default.xex bd_boot.ini 'pack/!necessity.ipk' pack/packmem_tw.ipk; do
+  cmp "$work/link/fixtures/game/$item" "$app/game/$item"
+done
 check_device_binary() {
   xcrun lipo "$1" -verify_arch arm64
   xcrun vtool -show-build "$1" | tee "$work/build-info.txt"
   grep -Eq 'platform +IOS$' "$work/build-info.txt"
 }
-exe="$app/ios-check"
+exe="$app/reblue"
 check_device_binary "$exe"
 xcrun otool -L "$exe" | tee "$work/libraries.txt"
 xcrun otool -l "$exe" > "$work/load-commands.txt"
