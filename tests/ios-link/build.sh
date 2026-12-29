@@ -34,7 +34,18 @@ cmake -S tests/ios-link -B "$work/build" -G Ninja \
 cmake --build "$work/build" --target ios-check --parallel 4
 app="$work/build/ios-check.app"
 plutil -lint "$app/Info.plist"
-xcrun lipo "$app/ios-check" -verify_arch arm64
-xcrun vtool -show-build "$app/ios-check" | tee "$work/build-info.txt"
-grep -Eq 'platform +IOS$' "$work/build-info.txt"
-xcrun otool -L "$app/ios-check"
+check_device_binary() {
+  xcrun lipo "$1" -verify_arch arm64
+  xcrun vtool -show-build "$1" | tee "$work/build-info.txt"
+  grep -Eq 'platform +IOS$' "$work/build-info.txt"
+}
+exe="$app/ios-check"
+check_device_binary "$exe"
+xcrun otool -L "$exe" | tee "$work/libraries.txt"
+xcrun otool -l "$exe" > "$work/load-commands.txt"
+grep -F 'path @executable_path/Frameworks ' "$work/load-commands.txt"
+sdl=$(awk '$1 ~ /^@rpath\/libSDL3.*\.dylib$/ {print $1}' "$work/libraries.txt")
+test -n "$sdl"
+embedded="$app/Frameworks/${sdl#@rpath/}"
+check_device_binary "$embedded"
+xcrun otool -D "$embedded" | grep -Fx "$sdl"
