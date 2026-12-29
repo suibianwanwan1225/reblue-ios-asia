@@ -6,6 +6,7 @@
 #include <plume_apple.h>
 #include <rex/chrono.h>
 #include <rex/input_keys.h>
+#include <rex/kernel/heap.h>
 #include <rex/platform/thread.h>
 #import <QuartzCore/CAMetalLayer.h>
 
@@ -18,6 +19,11 @@ int main() {
     if (!rex::Clock::GetHostTickFrequency() || !rex::ParseInputSource("PadStart") ||
         rex::platform::Fiber::GetCurrent())
       return 5;
+    // Force a real kernel import in the device executable. Execution is tested on the host.
+    static_assert(rex::memory::detail::kPhysicalOffsetInCode);
+    rex::kernel::GuestAddressSpace memory;
+    if (!memory.Initialize() || !memory.GetFileName().empty())
+      return 6;
     const auto docs = bd::platform::ios::DocumentsDirectory();
     const auto bundle = bd::platform::ios::BundleDirectory();
     if (docs.empty() || bundle.empty())

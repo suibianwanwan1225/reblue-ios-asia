@@ -1,12 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7cb5de8..0fa4133 100644
+index 7cb5de8..5baee00 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -45,6 +45,7 @@ endif ()
  set(CMAKE_FOLDER "sdk")
 
  option(REXGLUE_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
-+option(REXGLUE_BASE_ONLY "Build just the runtime foundation for platform validation" OFF)
++option(REXGLUE_KERNEL_ONLY "Build the kernel and its dependencies for platform validation" OFF)
  option(REXGLUE_BUILD_PPC_TESTS "Build PPC instruction tests" OFF)
  option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
  option(REXGLUE_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
@@ -25,17 +25,19 @@ index 7cb5de8..0fa4133 100644
 
  # Output directories (multi-config appends /<Config>/ automatically)
  set(REX_OUTPUT_DIR "${REXGLUE_ROOT}/out/${REX_PLATFORM}")
-+if (REXGLUE_BASE_ONLY)
++if (REXGLUE_KERNEL_ONLY)
 +  set(REX_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/lib")
 +endif ()
  if (REXGLUE_ENABLE_TSAN)
    string(APPEND REX_OUTPUT_DIR "-tsan")
  endif ()
-@@ -311,6 +317,9 @@ add_compile_options(
+@@ -311,6 +317,11 @@ add_compile_options(
  )
 
  add_subdirectory(src/base)
-+if (REXGLUE_BASE_ONLY)
++if (REXGLUE_KERNEL_ONLY)
++  add_subdirectory(src/ppc)
++  add_subdirectory(src/kernel)
 +  return()
 +endif ()
  add_subdirectory(src/xenos)
@@ -370,16 +372,172 @@ index 157c9d8..14461f6 100644
 
 +#endif
  }  // namespace rex::platform
+diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
+index 28eda19..69dcfb2 100644
+--- a/src/kernel/memory.cpp
++++ b/src/kernel/memory.cpp
+@@ -45,7 +45,16 @@
+ #include "kernel/physical_heap_observer.h"
+ #include "kernel/settings_access.h"
+
++#if REX_PLATFORM_IOS || defined(REX_TEST_IOS_MEMORY)
++#include <mach/mach.h>
++#include <mach/vm_map.h>
++#define REX_IOS_GUEST_MEMORY 1
++#else
++#define REX_IOS_GUEST_MEMORY 0
++#endif
++
+ #if REX_PLATFORM_MAC
++#include <cerrno>
+ #include <sys/mman.h>
+ #endif
+
+@@ -59,7 +68,9 @@ static std::atomic<kernel::GuestAddressSpace*> g_active_memory{nullptr};
+
+ namespace {
+
++#if !REX_IOS_GUEST_MEMORY
+ constexpr std::string_view kFileMappingPrefix = "xenia_memory_";
++#endif
+
+ enum class GuestFaultType : u8 { kMMIO, kUnhandled, kPhysicalWrite };
+
+@@ -263,10 +274,12 @@ GuestAddressSpace::~GuestAddressSpace() {
+   heaps_.ve0000000.Dispose();
+   heaps_.physical.Dispose();
+
+-  if (mapping_ != rex::memory::kFileMappingHandleInvalid) {
++  if (mapping_base_) {
+     UnmapViews();
+-    rex::memory::CloseFileMappingHandle(mapping_, file_name_);
+     mapping_base_ = nullptr;
++  }
++  if (mapping_ != rex::memory::kFileMappingHandleInvalid) {
++    rex::memory::CloseFileMappingHandle(mapping_, file_name_);
+     mapping_ = rex::memory::kFileMappingHandleInvalid;
+   }
+
+@@ -286,6 +299,13 @@ bool GuestAddressSpace::Initialize() {
+         system_page_size_, system_page_size_ > 0x1000 ? "ON" : "OFF");
+     return false;
+   }
++#if REX_IOS_GUEST_MEMORY
++  // All physical aliases start at the same aligned source. GuestPtr adds the E-view bias.
++  if (system_page_size_ != 0x4000) {
++    REXSYS_ERROR("iOS guest views require 16 KiB pages, got {}", system_page_size_);
++    return false;
++  }
++#else
+   rex::memory::RemoveStaleFileMappings(kFileMappingPrefix);
+   file_name_ = rex::memory::CreateFileMappingName(kFileMappingPrefix);
+
+@@ -299,11 +319,10 @@ bool GuestAddressSpace::Initialize() {
+     REX_ASSERT_ALWAYS();
+     return false;
+   }
++#endif
+
+ #if REX_PLATFORM_MAC
+   if (MapViewsMac()) {
+-    REXSYS_ERROR("Unable to find a continuous block in the 64bit address space.");
+-    REX_ASSERT_ALWAYS();
+     return false;
+   }
+   mapping_base_ = views_.all_views[0];
+@@ -452,6 +471,49 @@ static const struct {
+         0x0000000100000000ull,
+     },
+ };
++
++#if REX_IOS_GUEST_MEMORY
++// Adapted from n-elnouby/rexglue-sdk e331c22, src/system/xmemory.cpp.
++// The raw physical source is the last view, so create all sources before their aliases.
++static bool MapIOSViews(u8* base, u64 page_mask) {
++  static_assert(sizeof(vm_address_t) == sizeof(uintptr_t));
++  for (const auto& view : kViewRanges) {
++    if ((view.target_address & page_mask) != view.virtual_address_start) {
++      continue;
++    }
++    void* target = base + view.virtual_address_start;
++    const size_t size = view.virtual_address_end - view.virtual_address_start + 1;
++    if (mmap(target, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_FIXED,
++             -1, 0) != target) {
++      REXSYS_ERROR("iOS guest view 0x{:X} mmap failed: {}", view.virtual_address_start,
++                   std::strerror(errno));
++      return false;
++    }
++  }
++
++  for (const auto& view : kViewRanges) {
++    const u64 source = view.target_address & page_mask;
++    if (source == view.virtual_address_start) {
++      continue;
++    }
++    const vm_address_t target = reinterpret_cast<vm_address_t>(base + view.virtual_address_start);
++    vm_address_t address = target;
++    const size_t size = view.virtual_address_end - view.virtual_address_start + 1;
++    vm_prot_t current = 0, maximum = 0;
++    const auto result = vm_remap(mach_task_self(), &address, size, 0,
++                                 VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(),
++                                 reinterpret_cast<vm_address_t>(base + source), FALSE, &current,
++                                 &maximum, VM_INHERIT_SHARE);
++    if (result != KERN_SUCCESS || address != target) {
++      REXSYS_ERROR("iOS guest view 0x{:X} vm_remap from 0x{:X} failed: {}",
++                   view.virtual_address_start, source, result);
++      return false;
++    }
++  }
++  return true;
++}
++#endif
++
+ #if REX_PLATFORM_MAC
+ int GuestAddressSpace::MapViewsMac() {
+   REX_ASSERT(rex::CountOf(kViewRanges) == rex::CountOf(views_.all_views));
+@@ -463,12 +525,23 @@ int GuestAddressSpace::MapViewsMac() {
+
+   void* reserved_base = mmap(nullptr, total_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+   if (reserved_base == MAP_FAILED) {
+-    REXSYS_FAIL(1, "MapViewsMac: reserve failed: {}", std::strerror(errno));
++    REXSYS_ERROR("MapViewsMac: reserve failed: {}", std::strerror(errno));
++    return 1;
+   }
+
+   u8* mapping_base = reinterpret_cast<u8*>(reserved_base);
+   u64 page_mask = ~static_cast<u64>(system_page_size_ - 1);
+
++#if REX_IOS_GUEST_MEMORY
++  // Publish no addresses until all remaps have succeeded. The reservation owns every view.
++  if (!MapIOSViews(mapping_base, page_mask)) {
++    munmap(reserved_base, total_size);
++    return 1;
++  }
++  for (size_t n = 0; n < rex::CountOf(kViewRanges); n++) {
++    views_.all_views[n] = mapping_base + kViewRanges[n].virtual_address_start;
++  }
++#else
+   for (size_t n = 0; n < rex::CountOf(kViewRanges); n++) {
+     size_t view_size = static_cast<size_t>(kViewRanges[n].virtual_address_end -
+                                            kViewRanges[n].virtual_address_start + 1);
+@@ -490,6 +563,7 @@ int GuestAddressSpace::MapViewsMac() {
+     }
+     views_.all_views[n] = reinterpret_cast<u8*>(result);
+   }
++#endif
+
+   return 0;
+ }
 diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
-index e90cd21..3829b85 100644
+index e90cd21..f4a2b41 100644
 --- a/thirdparty/CMakeLists.txt
 +++ b/thirdparty/CMakeLists.txt
 @@ -46,6 +46,9 @@ set(REQUIRED_SUBMODULES
  )
 
  list(APPEND REQUIRED_SUBMODULES glslang)
-+if (REXGLUE_BASE_ONLY)
-+  set(REQUIRED_SUBMODULES tomlplusplus simde xxHash spdlog imgui)
++if (REXGLUE_KERNEL_ONLY)
++  set(REQUIRED_SUBMODULES tomlplusplus simde xxHash spdlog imgui excrypt tlsf FFmpeg)
 +endif ()
 
  if (REXGLUE_ENABLE_TRACY)
@@ -388,25 +546,32 @@ index e90cd21..3829b85 100644
  # Compiled libraries (vendored sources)
  #=============================================================================
 
-+if (NOT REXGLUE_BASE_ONLY)
++if (NOT REXGLUE_KERNEL_ONLY)
  # libmspack - LZX decompression for XEX images (lzxd.c only)
  set(MSPACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmspack/libmspack/mspack")
  add_library(mspack STATIC ${MSPACK_DIR}/lzxd.c)
-@@ -150,6 +154,7 @@ target_include_directories(
-               $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+@@ -105,6 +109,7 @@ target_include_directories(
  )
- target_compile_options(tlsf PRIVATE -w)
+ # Suppress warnings in third-party C code
+ target_compile_options(mspack PRIVATE -w)
 +endif ()
 
- # xxHash - extremely fast non-cryptographic hash (git submodule)
- set(XXHASH_BUILD_XXHSUM OFF)
-@@ -172,6 +177,9 @@ set(SPDLOG_INSTALL OFF)
- set(SPDLOG_SYSTEM_INCLUDES ON)
+ # ExCrypt - XeCrypt compatible primitives (git submodule, built from the sources it ships)
+ set(EXCRYPT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/excrypt/src")
+@@ -173,6 +178,7 @@ set(SPDLOG_SYSTEM_INCLUDES ON)
  add_subdirectory(spdlog)
  target_compile_options(spdlog PRIVATE -w)
-+if (REXGLUE_BASE_ONLY)
-+  return()
-+endif ()
 
++if (NOT REXGLUE_KERNEL_ONLY)
  # disasm - PowerPC disassembler (existing local library)
  add_subdirectory(disasm)
+ # Suppress warnings in disasm
+@@ -408,6 +414,8 @@ if (REXGLUE_ENABLE_TRACY)
+   )
+ endif ()
+
++endif () # NOT REXGLUE_KERNEL_ONLY
++
+ #=============================================================================
+ # FFmpeg - Audio/video codec library (for XMA decoding)
+ # Only builds libavutil and libavcodec needed for WMA Pro decoding

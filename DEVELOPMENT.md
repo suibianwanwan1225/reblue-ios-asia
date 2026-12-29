@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。iPhoneOS 测试包已链接 ReXGlue 0.15 基础库、SDL、Plume 和 MoltenVK；下一步是游戏内核和内存映射。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。iPhoneOS 测试包已链接 ReXGlue 0.15 基础库、SDL、Plume 和 MoltenVK；已接入内核和共享内存映射的测试，Apple Silicon 执行与 iPhoneOS 链接待验证。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 换电脑
 
@@ -33,14 +33,24 @@ git submodule update --init --recursive
 
 - [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
-- [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26，运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接 SDL、UIKit、Metal、三个应用桥接文件和 SDK 基础库。iOS 专属改动直接在苹果环境验证，无需重新构建 Windows 游戏。
-- [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。在苹果主机上运行与 iPhone 相同的 ARM64 协程后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
-- [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备构建使用 SDK 自己的 rexbase 目标。基础库不包含游戏内核、客机内存布局或 SDL 输入驱动。
+- [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26，运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接 SDL、UIKit、Metal、三个应用桥接文件以及 SDK 的 rexbase、rexppc 和 rexkernel。iOS 专属改动直接在苹果环境验证，无需重新构建 Windows 游戏。
+- [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。启用 REBLUE_TEST_REX_KERNEL 后直接链接 SDK，增加 GuestAddressSpace 共享读写、页面保护和释放重建检查。Apple Silicon 上显式使用 iOS 协程和内存映射后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
+- [SDK 补丁](patches/rexglue/README.md) 固定官方 v0.15.0 源码。首次运行自动下载到 out/ios-check/rex-source；切换补丁版本时使用新的干净源码目录。设备检查使用 SDK 自己的三个动态库目标，仍缺 SDL 输入驱动等模块。
 - 渲染检查复用 [Plume 配置](cmake/ios_plume.cmake) 并引用游戏同一入口 CreateVulkanInterface。需要递归检出 thirdparty/plume。测试脚本校验并解包官方 MoltenVK 1.4.2；正式构建的 REBLUE_MOLTENVK_XCFRAMEWORK 应指向动态 MoltenVK.xcframework 目录。目标为 iPhoneOS arm64，不使用 macOS 或模拟器库。
+
+Linux 可单独复测内核。使用 Clang 20+、C++23 标准库、lld 和 Ninja，先对干净的 v0.15.0 应用上述补丁。以下命令在项目根目录执行。Linux 使用原生内存映射，不能证明 iOS 的 vm_remap 可用。
+
+```sh
+rex="$PWD/out/ios-check/rex-source"
+git -C "$rex" submodule update --init --depth=1 --jobs=4 -- thirdparty/{tomlplusplus,simde,xxHash,spdlog,imgui,excrypt,tlsf,FFmpeg}
+cmake -S tests/rex-platform -B out/ios-check/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR="$rex" -DREBLUE_TEST_REX_KERNEL=ON
+cmake --build out/ios-check/linux --parallel 4
+ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
+```
 
 ## 下一步，按顺序
 
-1. 在苹果构建中继续接入 ReXGlue 0.15 内核及其依赖。对照 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610) 和新版 src/kernel/memory.cpp，先验证 16 KiB 页下的地址预留、映射、别名读写和释放，再接通 SDL 的 UIKit 窗口与输入。旧版的内核布局和新版不同，已移植的协程代码可沿用。
+1. 在 Apple Silicon 上确认 16 KiB 页的共享读写、MMIO 保护和释放重建，通过后核对 iPhoneOS 测试包内 rexkernel → rexppc 和 rexbase 的加载路径。随后接通 SDL 的 UIKit 窗口与手柄输入。
 2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，接入 SDK 动态库，核对完整应用中 SDL 和 MoltenVK 的加载与签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
 3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
 4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
@@ -69,5 +79,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [c92b3f6](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52422298869) | Xcode 链接 Plume Vulkan 后端，设备测试包内 MoltenVK 1.4.2 的架构、依赖名及 Info.plist 检查通过 | 没有在设备上初始化 Vulkan 或呈现画面 |
 | [329dbdb](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424020054) | Windows 和 Apple Silicon 各通过 9+3 项测试，Xcode 26.3 在 macOS 实际运行 iOS 协程后端 | iPhoneOS 首次链接 rexbase 缺 GetPerfSettings、CloseCSV 和 iconv；需保留 counter.cpp 并显式查找系统库 |
 | [226f9ca](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424487984) | 上述缺失已修复。Xcode 26.3、macOS 12 项测试通过；iPhoneOS arm64 测试包成功链接并嵌入 @rpath/librexbase.dylib 0.15.0，SDL、MoltenVK 和加载路径验证通过 | 未链接游戏内核，未在 iPhone 上加载、出画面或接收手柄输入 |
+| 内核接入 | Linux x86_64、Clang 20.1.8、libc++ 20，9 项基础测试和 6 项 SDK 测试通过，使用 4 KiB 主机页 | Apple Silicon 16 KiB 映射、iPhoneOS 内核链接及真机未验证 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

@@ -6,7 +6,7 @@ permissions:
 jobs:
   iphoneos:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -23,5 +23,5 @@ jobs:
         run: cmake -P tests/run.cmake
       - name: Get pinned Plume and Vulkan dependencies
         run: git submodule update --init --recursive thirdparty/plume
-      - name: Test arm64 fibers and link ReXGlue base with iPhone graphics
+      - name: Test arm64 fibers and guest memory, link iPhone kernel and graphics
         run: bash tests/ios-link/build.sh

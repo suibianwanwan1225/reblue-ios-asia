@@ -15,7 +15,7 @@ fetch() {
 
 xcodebuild -version
 rex="$work/rex-source"
-patch="$PWD/patches/rexglue/ios-base.patch"
+patch="$PWD/patches/rexglue/ios-runtime.patch"
 if [[ ! -d "$rex/.git" ]]; then
   git clone --depth=1 --branch v0.15.0 https://github.com/rexglue/rexglue-sdk.git "$rex"
 fi
@@ -26,10 +26,10 @@ else
   git -C "$rex" apply --reverse --check "$patch"
 fi
 git -C "$rex" submodule update --init --depth=1 --jobs=4 -- \
-  thirdparty/{tomlplusplus,simde,xxHash,spdlog,imgui}
+  thirdparty/{tomlplusplus,simde,xxHash,spdlog,imgui,excrypt,tlsf,FFmpeg}
 
 cmake -S tests/rex-platform -B "$work/host" -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR="$rex"
+  -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR="$rex" -DREBLUE_TEST_REX_KERNEL=ON
 cmake --build "$work/host" --parallel 4
 ctest --test-dir "$work/host" --output-on-failure --no-tests=error
 
@@ -67,10 +67,14 @@ test -n "$sdl"
 embedded="$app/Frameworks/${sdl#@rpath/}"
 check_device_binary "$embedded"
 xcrun otool -D "$embedded" | grep -Fx "$sdl"
-base="$app/Frameworks/librexbase.dylib"
-check_device_binary "$base"
+for lib in rexbase rexppc rexkernel; do
+  dylib="$app/Frameworks/lib$lib.dylib"
+  check_device_binary "$dylib"
+  xcrun otool -D "$dylib" | grep -Fx "@rpath/lib$lib.dylib"
+done
 grep -F '@rpath/librexbase.dylib ' "$work/libraries.txt"
-xcrun otool -D "$base" | grep -Fx '@rpath/librexbase.dylib'
+grep -F '@rpath/librexkernel.dylib ' "$work/libraries.txt"
+xcrun otool -L "$app/Frameworks/librexkernel.dylib" | grep -F '@rpath/librexppc.dylib '
 framework="$app/Frameworks/MoltenVK.framework"
 plutil -lint "$framework/Info.plist"
 check_device_binary "$framework/MoltenVK"
