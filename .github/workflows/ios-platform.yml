@@ -13,7 +13,7 @@ jobs:
           persist-credentials: false
       - name: Test host-side startup and packaging
         run: cmake -P tests/run.cmake
-      - name: Get the pinned Plume headers
-        run: git submodule update --init thirdparty/plume
-      - name: Link UIKit, Metal and SDL for iPhone
+      - name: Get pinned Plume and Vulkan dependencies
+        run: git submodule update --init --recursive thirdparty/plume
+      - name: Link UIKit, Plume, MoltenVK and SDL for iPhone
         run: bash tests/ios-link/build.sh

@@ -6,10 +6,13 @@ endif()
 
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 include("${repo}/cmake/ios_platform.cmake")
+include("${repo}/cmake/ios_plume.cmake")
 add_subdirectory("${SDL_SOURCE}" sdl EXCLUDE_FROM_ALL)
-add_executable(ios-check MACOSX_BUNDLE main.mm "${repo}/src/platform/ios_surface.mm")
+reblue_ios_plume()
+add_executable(ios-check MACOSX_BUNDLE main.mm)
+target_link_libraries(ios-check PRIVATE plume)
 target_include_directories(ios-check PRIVATE
-    "${repo}/src" "${repo}/thirdparty/plume" "${REX_HEADERS}")
+    "${repo}/src" "${REX_HEADERS}")
 reblue_ios_platform(ios-check)
 set_target_properties(ios-check PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER local.reblue.check

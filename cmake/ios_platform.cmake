@@ -1,4 +1,5 @@
 # Shared between the app and the asset-free iPhoneOS link check.
+set(REBLUE_MOLTENVK_XCFRAMEWORK "" CACHE PATH "Dynamic iOS MoltenVK.xcframework")
 function(reblue_ios_platform target)
     set(platform "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/platform")
     target_sources(${target} PRIVATE
@@ -11,6 +12,20 @@ function(reblue_ios_platform target)
     target_link_libraries(${target} PRIVATE SDL3::SDL3
         "-framework UIKit" "-framework Foundation" "-framework QuartzCore"
         "-framework Metal" "-framework GameController")
+    set(slice "${REBLUE_MOLTENVK_XCFRAMEWORK}/ios-arm64")
+    set(mvk "${slice}/MoltenVK.framework")
+    if(NOT EXISTS "${mvk}/MoltenVK" OR NOT EXISTS "${mvk}/Info.plist")
+        message(FATAL_ERROR "REBLUE_MOLTENVK_XCFRAMEWORK must contain the dynamic ios-arm64/MoltenVK.framework")
+    endif()
+    # Plume uses volk/dlopen, so there are no direct Vulkan imports to retain
+    # the framework. Make dyld load it from the bundle before volk runs.
+    target_link_options(${target} PRIVATE "-F${slice}" "LINKER:-needed_framework,MoltenVK")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+        "${mvk}/MoltenVK" "${mvk}/Info.plist")
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${mvk}"
+            "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework"
+        VERBATIM)
     get_target_property(sdl_type SDL3::SDL3 TYPE)
     if(sdl_type STREQUAL "SHARED_LIBRARY")
         # Use the install name referenced by dyld, not the versioned build filename.

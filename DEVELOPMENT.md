@@ -32,6 +32,7 @@ git submodule update --init --recursive
 - [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
 - [tests/ios-link](tests/ios-link)：Mac 上运行 `bash tests/ios-link/build.sh`，或在 GitHub Actions 手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。共用 [应用平台配置](cmake/ios_platform.cmake)，链接真实 SDL、UIKit、Metal 和三个应用桥接文件，只引用 ReXGlue 头文件，不链接桌面库。不能据此认定完整运行库、蓝牙输入或真机渲染已经通过。
+- 渲染检查复用 [Plume 配置](cmake/ios_plume.cmake) 并引用游戏同一入口 CreateVulkanInterface。需要递归检出 thirdparty/plume。测试脚本校验并解包官方 MoltenVK 1.4.2；正式构建的 REBLUE_MOLTENVK_XCFRAMEWORK 应指向动态 MoltenVK.xcframework 目录。目标为 iPhoneOS arm64，不使用 macOS 或模拟器库。
 
 ## 下一步，按顺序
 

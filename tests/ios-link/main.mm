@@ -6,12 +6,21 @@
 #include <plume_apple.h>
 #import <QuartzCore/CAMetalLayer.h>
 
+namespace plume {
+std::unique_ptr<RenderInterface> CreateVulkanInterface();
+}
+
 int main() {
   @autoreleasepool {
     const auto docs = bd::platform::ios::DocumentsDirectory();
     const auto bundle = bd::platform::ios::BundleDirectory();
     if (docs.empty() || bundle.empty())
       return 1;
+    // Refer to the same entry point as gpu/device.cpp so the linker actually
+    // pulls the Vulkan backend out of the static Plume archive.
+    auto renderer = plume::CreateVulkanInterface();
+    if (!renderer)
+      return 4;
     CAMetalLayer *layer = [CAMetalLayer layer];
     layer.drawableSize = CGSizeMake(1280, 720);
     rex::NativeWindow native{};
