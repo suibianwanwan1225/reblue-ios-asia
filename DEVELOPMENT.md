@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Apple Silicon 已实测 16 KiB 页的 iOS 内存映射、SDL 驱动加载和虚拟手柄。iPhoneOS arm64 测试包已通过 [UIKit 入口与动态库检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52438524798)，包含 ReXGlue 0.15 内核、UI 和输入模块、SDL、Plume 和 MoltenVK。完整应用尚未编译和签名，没有可安装的 IPA。真机窗口、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Apple Silicon 已通过 17 项测试，覆盖 16 KiB 页内存映射、TitleApp 离屏启动和退出、临时文件只读挂载、音频回调和虚拟手柄。iPhoneOS arm64 测试包已通过 [第 12 次链接检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309)，核对了 14 个 SDK 动态库、11 个模块入口、SDL、Plume 和 MoltenVK。完整应用尚未编译和签名，没有可安装的 IPA。真机窗口、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 换电脑
 
@@ -54,10 +54,10 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 下一步，按顺序
 
-1. 在苹果平台复测 TitleApp 初始化、文件系统和音频，核对设备目标的 14 个 SDK 动态库。应用选择 GraphicsFamily::kNone，仍需 rexgpu 提供图形系统接口，画面沿用 Plume。
-2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，接入 SDK 动态库，核对完整应用中 SDL 和 MoltenVK 的加载与签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
-3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
-4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
+1. 把已验证的运行库接入根 CMake 工程。当前 `REXGLUE_PLATFORM_ONLY` 在创建 `rex::sdk` 和引入 `rexglue_project.cmake` 前返回，正式应用还依赖这两项及静态 `rexxenos`。核对 `rexglue_setup_host_library`、`rexglue_setup_target` 与 `NO_COPY`，继续跳过桌面工具和 Xenos 图形驱动。
+2. 按 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake) 使用同版本的主机生成物和本地 game 目录。当前 Linux 工作区没有亚洲版入口、生成源码或着色器缓存。完整应用构建后另验 SDL、MoltenVK 和 SDK 运行库加载路径、签名与内存权限。
+3. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。先用键盘验证桌面菜单。
+4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
 
 ## 构建边界
 
@@ -88,5 +88,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [1c79e5d](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52437318064) | 统一分配器后，Xcode 26.3 主机通过 9+6 项测试，16 KiB 页共享写读、MMIO 保护、释放重建均通过。iPhoneOS arm64 链接及 rexbase、rexppc、rexkernel 嵌入检查通过 | 未在 iPhone 实际预留地址空间或加载动态库 |
 | [7e43326](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52438524798) | Linux x86_64 的 7 项 SDK 测试各重复 10 次通过。Xcode 26.3、Apple Silicon 通过 9+7 项测试，含 SDL 动态加载和虚拟手柄。iPhoneOS arm64 测试包的 SDL_RunApp 导入、7 个 SDK 动态库、两个驱动的接口导出、SDL、MoltenVK、加载路径和 Info.plist 均通过检查 | 主机用 dummy 视频后端。未在真机创建 UIKit 窗口、显示画面或使用实体手柄，完整应用和签名待验证 |
 | [6a8e2ff](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52440638855) | Linux x86_64 通过 9 项基础测试，8 项 SDK 测试各重复 10 次通过。分别移走 rexgpu、rexapu-sdl3 和 rexfilesystem 均按预期失败，恢复后通过 | macOS 加载模块后，SDL 离屏窗口自动尝试创建 OpenGL 上下文，因缺少 EGL 库失败。设备构建尚未开始 |
+| [ef96302](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309) | 仅主机测试关闭 SDL_OPENGLES。Linux 和 Xcode 26.3 各通过 9+8 项测试，Apple Silicon 的 rex.app.runtime 耗时 0.15 秒。iPhoneOS arm64 测试包链接成功，14 个 SDK 动态库、11 个模块导出、SDL_RunApp、MoltenVK 及 Info.plist 均通过检查 | 测试使用临时文件、离屏窗口和静音帧。未启动游戏，未在真机加载动态库、呈现画面、播放声音或操作手柄 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
