@@ -213,6 +213,19 @@ class PreflightTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "授权失败"):
                 cloud_build.wait_for_handoff(job)
 
+    def test_unassigned_mac_cleans_up_without_downloading_a_missing_result(self):
+        work = self.root / "unassigned"
+        write(work / "job.json", '{"repo":"test/project","run":42,"sha":"abc"}')
+        state = ('{"headSha":"abc","status":"completed","conclusion":"failure","jobs":'
+                 '[{"name":"draft","conclusion":"success"},'
+                 '{"name":"iphoneos","conclusion":"cancelled","steps":[]}]}')
+        with patch.object(cloud_build, "gh", return_value=state) as api, \
+             patch.object(cloud_build, "remove_draft") as cleanup:
+            with self.assertRaisesRegex(ValueError, "未执行任何步骤"):
+                cloud_build.finish(work)
+            cleanup.assert_called_once()
+            self.assertEqual(api.call_count, 1)
+
     def test_windows_configuration_failure_stops_build(self):
         assets = self.root / "assets/asia"
         write(assets / "default.xex", (self.game / "default.xex").read_bytes())

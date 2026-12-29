@@ -137,7 +137,7 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 
 [GitHub 文档](https://docs.github.com/en/rest/releases/releases#list-releases)说明只有具备推送权限的调用方才能列出草稿。[仓库密钥](https://docs.github.com/en/actions/reference/security/secrets#when-github-actions-reads-secrets)在工作流入队时读取。实际预检中，调度命令一返回就删除密钥曾导致首个任务拿不到口令。以本轮授权任务的结果为准。
 
-排查顺序：先看本地会话有无 job.json 和匹配的 Actions 运行号。若进程在启动前被拒且远端没有对应任务，先处理本机执行限制，不要扩大仓库权限或发布草稿。若已有任务，区分 draft 授权、附件下载和 Xcode 编译三个阶段。仅在进入编译步骤后才会生成加密的程序或失败日志。
+排查顺序：先看本地会话有无 job.json 和匹配的 Actions 运行号。若进程在启动前被拒且远端没有对应任务，先处理本机执行限制，不要扩大仓库权限或发布草稿。若已有任务，区分 draft 授权、附件下载和 Xcode 编译三个阶段。仅在进入编译步骤后才会生成加密的程序或失败日志。若 iPhone 任务未执行任何步骤，finish 仍清理对应草稿并提示查看机器分配或授权信息，不尝试下载不存在的工件。
 
 本地手动调度后，看到运行链接仍要等命令返回，确保完成本轮临时密钥清理。若网络中断，先核对 job.json、对应草稿和 Actions 记录。不要重复生成相同会话，也不要在网页上无参数重跑：无参数会触发占位检查。
 

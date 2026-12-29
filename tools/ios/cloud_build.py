@@ -135,7 +135,7 @@ def finish(work):
     job = json.loads((work / "job.json").read_text())
     repo = job["repo"]
     run = str(int(job["run"]))
-    status = json.loads(gh("run", "view", run, "-R", repo, "--json", "headSha,status,conclusion"))
+    status = json.loads(gh("run", "view", run, "-R", repo, "--json", "headSha,status,conclusion,jobs"))
     if status["status"] != "completed" or status["headSha"] != job["sha"]:
         raise ValueError("任务未结束或版本不符")
     remove_draft(work, job)
@@ -144,8 +144,12 @@ def finish(work):
             raise ValueError("附件预检未通过，已清理草稿")
         print("公开样本下载比对通过，已清理草稿。")
         return
-    gh("run", "download", run, "-R", repo, "--name", "ios-result", "--dir", str(work))
     success = status["conclusion"] == "success"
+    if not success:
+        device = next((task for task in status["jobs"] if task["name"] == "iphoneos"), None)
+        if device is not None and not device.get("steps"):
+            raise ValueError("iPhone 构建未执行任何步骤，已清理草稿。请查看任务的机器分配或授权提示")
+    gh("run", "download", run, "-R", repo, "--name", "ios-result", "--dir", str(work))
     output = "program.zip" if success else "build.log"
     crypt(work, "result.gpg", output, decrypt=True)
     if success:
