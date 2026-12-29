@@ -16,6 +16,8 @@
 | 家里 Windows 用哪个脚本 | [生成和预检](tools/ios/prepare_windows_inputs.py) 调用 CMake，[只读检查](tools/ios/check_build_inputs.py) 可单独使用 |
 | 没有本体能测什么 | [基础检查](tests/run.cmake)、[生成链接测试输入](tests/ios-link/create_link_test_inputs.py)、[苹果构建与检查](tests/ios-link/build.sh)。测试包不能运行游戏 |
 
+**云端 Mac 选择。** 两个标准机型都交叉编译 iPhoneOS arm64，用 lipo 和 vtool 检查程序及动态库。默认 macos-15-intel，避免 Apple Silicon 机位不足时一直排队。公开检查选择 macos-15 时还在主机运行 15 项 Apple Silicon 专用 SDK 测试。Intel 上只运行基础测试和设备目标链接检查，不把未执行的 SDK 测试算作通过。
+
 ## 换电脑
 
 仓库已公开，克隆无需登录。推送仍需写入权限。使用 Git 和公开子模块的 HTTPS 地址：
@@ -137,6 +139,14 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 
 排查顺序：先看本地会话有无 job.json 和匹配的 Actions 运行号。若进程在启动前被拒且远端没有对应任务，先处理本机执行限制，不要扩大仓库权限或发布草稿。若已有任务，区分 draft 授权、附件下载和 Xcode 编译三个阶段。仅在进入编译步骤后才会生成加密的程序或失败日志。
 
+本地手动调度后，看到运行链接仍要等命令返回，确保完成本轮临时密钥清理。若网络中断，先核对 job.json、对应草稿和 Actions 记录。不要重复生成相同会话，也不要在网页上无参数重跑：无参数会触发占位检查。
+
+## Windows 安装前检查
+
+全量 IPA 超过 4 GiB，签名工具需要能读 ZIP64。根据 [iLoader 2.4.8 的依赖版本](https://github.com/nab138/iloader/blob/v2.4.8/src-tauri/Cargo.lock)，[isideload 1.0.2](https://docs.rs/crate/isideload/1.0.2/source/src/sideload/application.rs) 会将应用解压到系统临时目录，再从本机目录签名和传输。除了 IPA 本身，还应至少留出一份解压空间及签名余量。系统盘紧张时，先退出已有 iLoader，在同一个 PowerShell 窗口把该进程的 TMP 和 TEMP 指向空间充足的本机目录，再启动 iLoader。不需要修改全局环境变量。
+
+按[签名逻辑](https://docs.rs/crate/isideload/1.0.2/source/src/sideload/entitlements.rs)，最终权限取决于 Apple 签发的描述文件。检查 `com.apple.developer.kernel.extended-virtual-addressing` 和 `com.apple.developer.kernel.increased-memory-limit` 时，以本次正式应用的签名结果为准。独立探针只写了 64 KiB 的共享页，不能证明实际游戏的内存预算。切勿把签名材料或设备信息传到公开仓库。
+
 ## 进度记录
 
 | 版本 | 实测 | 未验证 |
@@ -160,5 +170,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [6b8192f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52467897614) | 第 16 次检查通过，12 项基础、15 项 SDK 测试及占位包链接。Windows 真实预检通过：110 个源文件、113 个头文件、142 个着色器编号、21 个 SPIR-V 头及 TW 启动资源 | 还未用真实输入构建 iPhone 程序 |
 | [819e5a7](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52525384010) | 第 17 次检查通过。Xcode 26.3 完成 14 项基础测试、15 项 SDK 测试和占位包链接。Windows 已对真实生成物做打包、解包及加密往返校验 | 仍需验证云端交接和实际程序编译 |
 | [e29d54f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52531261207) | Linux 公开样本预检通过：隔离授权、加密地址、取回 97 字节脚本并逐字节比对，临时草稿与密钥均已清理。Windows 14 项测试通过 | 预检跳过 iPhoneOS。真实任务在本机创建进程前被拒，未上传真实输入，未生成程序包 |
+| [6a6f900](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52533219525/job/162531894450) | 手动发起真实构建成功。隔离授权通过，临时密钥已删除。GitHub 报告 macOS arm64 容量不足，排队 15 分钟后分配失败 | 设备任务执行 0 步，无程序或编译日志。改用标准 Intel Mac 验证交叉编译 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

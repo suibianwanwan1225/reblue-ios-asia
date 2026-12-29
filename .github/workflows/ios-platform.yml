@@ -2,6 +2,13 @@ name: iOS platform link
 on:
   workflow_dispatch:
     inputs:
+      mac_host:
+        description: "Build host only; iPhone target stays arm64. Apple Silicon also runs native kernel tests."
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+        default: macos-15-intel
       input_sha256:
         description: "Optional encrypted input SHA-256 (blank = public fixture checks)"
         type: string
@@ -76,7 +83,7 @@ jobs:
     if: >-
       !cancelled() && ((inputs.input_sha256 == '' && inputs.asset_id == '') ||
       (inputs.input_sha256 != '' && needs.draft.result == 'success'))
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac_host == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 55
     steps:
       - *checkout
@@ -96,7 +103,7 @@ jobs:
           git submodule update --init --jobs=4 -- thirdparty/{lua,picosha2,sol2,tomlplusplus,XenosRecomp}
           git submodule update --init --recursive --jobs=4 -- thirdparty/plume
           git -C thirdparty/XenosRecomp submodule update --init -- thirdparty/smol-v
-      - name: Test the arm64 runtime and link the application with test inputs
+      - name: Link the arm64 application with test inputs
         if: inputs.input_sha256 == ''
         run: bash tests/ios-link/build.sh
       - name: Verify and decrypt temporary compiler inputs

@@ -57,11 +57,13 @@ tar xzf "$work/sdl.tar.gz" -C "$work"
 sdl_args=(-DSDL_SOURCE="$work/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF
           -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF)
 
-if [[ "$mode" == check ]]; then
+if [[ "$mode" == check && "$(uname -m)" == arm64 ]]; then
   cmake -S tests/rex-platform -B "$work/host" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR="$rex" -DREBLUE_TEST_REX_KERNEL=ON "${sdl_args[@]}"
   cmake --build "$work/host" --parallel 4
   ctest --test-dir "$work/host" --output-on-failure --no-tests=error
+elif [[ "$mode" == check ]]; then
+  echo "Cross-compiling only: the native iOS kernel tests require Apple Silicon."
 fi
 
 fetch mvk-1.4.2.tar https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-ios.tar \
@@ -70,7 +72,7 @@ mvk=MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework
 tar xf "$work/mvk-1.4.2.tar" -C "$work" "$mvk" MoltenVK/LICENSE
 
 cmake -S "$source_dir" -B "$build" -G Ninja \
-  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DREXSDK_DIR="$rex" \
