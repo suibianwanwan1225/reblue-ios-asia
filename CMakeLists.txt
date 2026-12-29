@@ -306,13 +306,12 @@ endif()
 # The build produces the finished reblue.app, and every file staged beside the
 # exe goes to Contents/MacOS. Packaging signs and zips the bundle as it is.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    target_sources(reblue PRIVATE src/platform/ios_documents.mm src/platform/ios_window.mm)
+    include(cmake/ios_platform.cmake)
+    reblue_ios_platform(reblue)
     target_compile_definitions(reblue_platform PRIVATE REBLUE_PLATFORM_IOS=1)
-    target_compile_definitions(reblue PRIVATE REBLUE_PLATFORM_IOS=1 REBLUE_MVK)
     include(cmake/ios_game.cmake)
     reblue_ios_game(reblue)
     set_target_properties(reblue PROPERTIES
-        OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES
         MACOSX_BUNDLE ON
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/res/ios/Info.plist.in"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${REBLUE_IOS_BUNDLE_ID}"
@@ -396,9 +395,7 @@ foreach(target IN LISTS REBLUE_VULKAN_TARGETS)
         set_target_properties(${target} PROPERTIES OUTPUT_NAME reblue_vk)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         target_link_libraries(${target} PRIVATE
-            "-framework UIKit" "-framework Foundation" "-framework QuartzCore"
-            "-framework Metal" "-framework IOSurface" "-framework CoreGraphics"
-            "-framework GameController" "-framework CoreHaptics"
+            "-framework IOSurface" "-framework CoreGraphics" "-framework CoreHaptics"
             "-framework AVFoundation" "-framework AudioToolbox" "-framework CoreAudio")
     elseif(APPLE)
         # plume builds VK_EXT_metal_surface straight off the CAMetalLayer and

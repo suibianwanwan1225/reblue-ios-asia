@@ -1,0 +1,17 @@
+name: iOS platform link
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphoneos:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Get the pinned Plume headers
+        run: git submodule update --init thirdparty/plume
+      - name: Link UIKit, Metal and SDL for iPhone
+        run: bash tools/ios-check/build.sh
