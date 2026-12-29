@@ -16,6 +16,14 @@ add_test(NAME embed.resize COMMAND "${CMAKE_COMMAND}"
     "-DNINJA=${CMAKE_MAKE_PROGRAM}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/embedding/check_text_size.cmake")
 
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME package.build_inputs COMMAND "${Python3_EXECUTABLE}" -B -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/test_build_inputs.py")
+else()
+    message(STATUS "Skipping Windows input checks (Python 3.9+ unavailable)")
+endif()
+
 foreach(case IN ITEMS bundled external missing empty)
     add_test(NAME package.${case} COMMAND "${CMAKE_COMMAND}"
         "-DCASE=${case}" "-DNINJA=${CMAKE_MAKE_PROGRAM}"

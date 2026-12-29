@@ -13,6 +13,7 @@
 | 实体手柄怎样影响游戏 | [按键写入](src/engine/input/pad_writer.cpp) 和 [虚拟手柄测试](tests/rex-platform/sdl.cpp) |
 | 手机日志如何开关和清理 | [系统设置](res/ios/Settings.bundle/Root.plist)、[读取偏好](src/platform/ios_documents.mm)、[限制和清理](src/platform/ios_diagnostics.cpp) |
 | 怎么编译和打包 | [构建 ReXGlue 运行库](cmake/build_rexglue_runtime.cmake)、[主机生成物](cmake/ios_inputs.cmake)、[iPhone 依赖](cmake/ios_platform.cmake)、[游戏数据打包](cmake/ios_game.cmake) |
+| 家里 Windows 用哪个脚本 | [生成和预检](tools/ios/prepare_windows_inputs.py) 调用 CMake，[只读检查](tools/ios/check_build_inputs.py) 可单独使用 |
 | 没有本体能测什么 | [基础检查](tests/run.cmake)、[生成链接测试输入](tests/ios-link/create_link_test_inputs.py)、[苹果构建与检查](tests/ios-link/build.sh)。测试包不能运行游戏 |
 
 ## 换电脑
@@ -46,6 +47,7 @@ git submodule update --init --recursive
 
 - [tests/unit](tests/unit)：用临时目录测启动检查、存档保留、缺失或空文件，复用应用的实际检查函数。
 - [tests/packaging](tests/packaging)：用合成目录调用真实 CMake 打包函数，核对资源位置、调试模式和错误原因。
+- 检测到 Python 3.9+ 时另跑 [Windows 输入预检测试](tests/packaging/test_build_inputs.py)，用合成文件和模拟的 CMake 调用验证错误提示及输入约定。不需要原件。
 - [翻译增量构建](tests/embedding/check_text_size.cmake) 在不手动重新配置的情况下，检查文本改长、改短后嵌入数据和长度是否同步更新。
 - [tests/ios-link](tests/ios-link)：Apple Silicon Mac、Xcode 26、Python 3、CMake 和 Ninja，运行 `bash tests/ios-link/build.sh`，或手动运行 [iOS platform link](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/workflows/ios-platform.yml)。现在由测试工程直接引入根工程并构建 reblue。只在 out/ios-check/link/fixtures 生成无游戏逻辑的链接桩、空着色器和四个占位资源。测试标识为 local.reblue.check，调用入口即中止，不能用作安装包。检查 Info.plist、包内 game 目录、手柄映射表、SDL_RunApp、[运行库清单](cmake/rex_runtime.cmake)、11 个模块入口和 MoltenVK。
 - [tests/rex-platform](tests/rex-platform)：检查协程切换和恢复、时钟、手柄绑定解析。启用 REBLUE_TEST_REX_KERNEL 后直接链接 SDK，增加 GuestAddressSpace 共享读写、页面保护和释放重建检查。Apple Silicon 上显式使用 iOS 协程和内存映射后端。可选 Windows 回归使用系统原生协程：`cmake -S tests/rex-platform -B out/tests-rex -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXSDK_DIR=<SDK源码绝对路径>`，构建后运行 `ctest --test-dir out/tests-rex --output-on-failure`。
@@ -83,9 +85,31 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
 
-## 构建边界
+## 在 Windows 准备 iOS 输入
 
-Windows 已验证环境：VS 2022 Build Tools、Windows SDK 10.0.26100、Clang 22.1.8、CMake 4.2.3、Ninja 1.13.2、ReXGlue 0.15.0 和仓库固定的 vcpkg 基线。使用配置好编译器、VCPKG_ROOT、CMAKE_PREFIX_PATH 的终端。需要本地 assets/asia/default.xex 和 assets/asia/shaders/ 下的 .vso、.pso，不能直接把 GOD 容器当作生成器输入。
+Windows 已验证环境有 VS 2022 Build Tools、Windows SDK 10.0.26100、Clang 22.1.8、CMake 4.2.3、Ninja 1.13.2、ReXGlue 0.15.0 和仓库固定的 vcpkg 基线。使用配置好编译器、VCPKG_ROOT、CMAKE_PREFIX_PATH 的 x64 开发终端。在仓库根目录准备以下文件，不要提交到 Git。
+
+| 本地文件 | 用途 |
+| --- | --- |
+| `assets/asia/default.xex` | 单 Asia 代码生成器使用的入口 |
+| `assets/asia/shaders/` 内的 `.vso` 和 `.pso` | 生成着色器缓存。只有入口时会缺着色器 |
+| 之前安装好的完整 `game` 目录 | 运行时读取，保留在 Windows。根目录有 `default.xex`、`bd_boot.ini` 和 `pack` 子目录 |
+
+三盘 GOD 容器不能直接传给生成器。更新分支和子模块后，用 Python 3.9+ 执行下方命令，把示例目录替换为自己的安装目录。在没有安装目录时可省略该参数，先完成生成。
+
+```powershell
+python tools/ios/prepare_windows_inputs.py "D:\reblue\game"
+```
+
+命令会检查输入，调用现有的 `reblue_ios_inputs` 目标，然后核对版本标识、单 Asia 源码和配套头文件、142 个着色器编号和 21 个 SPIR-V 头文件。传入 `game` 时还检查 TW 声明、IPK 目录边界、繁中启动文本和字体目录项。预检只读文件头和目录等信息，不能证明所有数据可用。遇到 `default.xexp` 时由 SDK 另验补丁后的版本。脚本不上传文件，不生成 IPA。
+
+已生成时只想检查，运行以下命令。仅检查游戏数据可省略 `--inputs` 及后面的路径。
+
+```powershell
+python tools/ios/check_build_inputs.py "D:\reblue\game" --inputs out/build/win-asia/generated
+```
+
+手动构建时可用下方命令。只需 iOS 输入时可从目标列表移除 `reblue`。
 
 ```sh
 cmake --preset win-amd64-release -B out/build/win-asia -DREBLUE_ASIA_ONLY=ON -DREBLUE_PCH=OFF

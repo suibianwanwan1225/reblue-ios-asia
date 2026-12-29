@@ -419,3 +419,14 @@ FodyWeavers.xsd
 /docs/native-renderer-followups.md
 /dist
 !src/engine/debug/
+
+# Local iOS game data, signing materials and device diagnostics.
+/game/
+*.ipa
+*.app/
+*.mobileprovision
+*.p12
+*.ips
+*.xex
+*.xexp
+*.ipk
