@@ -133,6 +133,10 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 
 [只读令牌直接下载草稿返回 403](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52529619227)。只有独立的 draft 任务具有 contents:write；限所有者在开发分支首次调度，不检出代码、不加载外部 Action，只向本仓库请求指定编号的附件地址。临时地址加密后交给只读任务，默认占位检查完全跳过此步骤。地址过期或下载失败时不发布附件。
 
+[GitHub 文档](https://docs.github.com/en/rest/releases/releases#list-releases)说明只有具备推送权限的调用方才能列出草稿。[仓库密钥](https://docs.github.com/en/actions/reference/security/secrets#when-github-actions-reads-secrets)在工作流入队时读取。实际预检中，调度命令一返回就删除密钥曾导致首个任务拿不到口令。以本轮授权任务的结果为准。
+
+排查顺序：先看本地会话有无 job.json 和匹配的 Actions 运行号。若进程在启动前被拒且远端没有对应任务，先处理本机执行限制，不要扩大仓库权限或发布草稿。若已有任务，区分 draft 授权、附件下载和 Xcode 编译三个阶段。仅在进入编译步骤后才会生成加密的程序或失败日志。
+
 ## 进度记录
 
 | 版本 | 实测 | 未验证 |
@@ -155,5 +159,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [56281e8](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52465088174) | 第 15 次检查通过。11 项基础测试、15 项 SDK 测试，iPhoneOS arm64 链接、系统日志设置文件和包内依赖检查通过 | 此版本使用旧的单次清理选项。启动自动清理另验，未上机 |
 | [6b8192f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52467897614) | 第 16 次检查通过，12 项基础、15 项 SDK 测试及占位包链接。Windows 真实预检通过：110 个源文件、113 个头文件、142 个着色器编号、21 个 SPIR-V 头及 TW 启动资源 | 还未用真实输入构建 iPhone 程序 |
 | [819e5a7](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52525384010) | 第 17 次检查通过。Xcode 26.3 完成 14 项基础测试、15 项 SDK 测试和占位包链接。Windows 已对真实生成物做打包、解包及加密往返校验 | 仍需验证云端交接和实际程序编译 |
+| [e29d54f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52531261207) | Linux 公开样本预检通过：隔离授权、加密地址、取回 97 字节脚本并逐字节比对，临时草稿与密钥均已清理。Windows 14 项测试通过 | 预检跳过 iPhoneOS。真实任务在本机创建进程前被拒，未上传真实输入，未生成程序包 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
