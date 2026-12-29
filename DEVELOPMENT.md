@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单，iOS 的文件、窗口和 Metal 桥接已通过设备目标链接检查。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。iPhoneOS 测试包已链接 ReXGlue 0.15 基础库、SDL、Plume 和 MoltenVK；下一步是游戏内核和内存映射。完整应用尚未编译，没有可安装的 IPA。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 换电脑
 
@@ -40,7 +40,7 @@ git submodule update --init --recursive
 
 ## 下一步，按顺序
 
-1. 在 macOS/Xcode 上验证 ReXGlue 0.15 的 iOS arm64 运行库。对照旧 SDK e331c22 和 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610)，优先检查虚拟地址、线程切换、SDL UIKit 窗口。旧版基于不同 SDK，不能直接替换主线。先做不含游戏数据的最小链接测试。
+1. 在苹果构建中继续接入 ReXGlue 0.15 内核及其依赖。对照 [旧 SDK 改动](https://github.com/rexglue/rexglue-sdk/pull/610) 和新版 src/kernel/memory.cpp，先验证 16 KiB 页下的地址预留、映射、别名读写和释放，再接通 SDL 的 UIKit 窗口与输入。旧版的内核布局和新版不同，已移植的协程代码可沿用。
 2. 对照 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake)，接入 SDK 动态库，核对完整应用中 SDL 和 MoltenVK 的加载与签名。NO_COPY 仅跳过桌面运行库复制。检查内存权限和签名描述文件。独立内存探针通过并不证明游戏可以启动。
 3. 验证实体手柄：先用键盘验证桌面菜单，iOS 首次启动先看画面。接入手柄后测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责；项目已配置 SDL 映射库，真机按键尚未测。
 4. 补 [繁中词条](res/embed/localization.toml) 和硬编码提示，检查缺字、截断、英文回退。安装完成后才接手机，按开发计划验收。
@@ -68,5 +68,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [d73d441](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52421129961) | 由应用和测试共用的 CMake 规则将 SDL 3.4.14 放进 Frameworks；主程序与库的 iOS 平台标识、arm64、@rpath 依赖名和加载目录均通过检查 | 尚未验证运行时加载和签名 |
 | [c92b3f6](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52422298869) | Xcode 链接 Plume Vulkan 后端，设备测试包内 MoltenVK 1.4.2 的架构、依赖名及 Info.plist 检查通过 | 没有在设备上初始化 Vulkan 或呈现画面 |
 | [329dbdb](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424020054) | Windows 和 Apple Silicon 各通过 9+3 项测试，Xcode 26.3 在 macOS 实际运行 iOS 协程后端 | iPhoneOS 首次链接 rexbase 缺 GetPerfSettings、CloseCSV 和 iconv；需保留 counter.cpp 并显式查找系统库 |
+| [226f9ca](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424487984) | 上述缺失已修复。Xcode 26.3、macOS 12 项测试通过；iPhoneOS arm64 测试包成功链接并嵌入 @rpath/librexbase.dylib 0.15.0，SDL、MoltenVK 和加载路径验证通过 | 未链接游戏内核，未在 iPhone 上加载、出画面或接收手柄输入 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

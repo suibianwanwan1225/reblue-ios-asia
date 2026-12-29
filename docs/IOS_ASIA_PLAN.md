@@ -58,7 +58,8 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] Windows 和 macOS 已通过 [9 项独立测试](../tests/CMakeLists.txt)，覆盖存储、繁中资源和打包目录。提交前运行 `cmake -P tests/run.cmake`。
 - [x] [iPhoneOS 链接检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52421129961) 已用 Xcode 编译 UIKit、Metal、文件系统桥接，确认主程序与内嵌 SDL 的 arm64 设备架构、动态库名称和路径。检查程序只依赖 SDK 头文件，未运行游戏。
 - [x] [Plume 和 MoltenVK 设备链接检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52422298869) 已通过，包含真实 Vulkan 后端和 MoltenVK 1.4.2 动态框架。尚未运行图形初始化。
-- [ ] 将 ReXGlue 0.15 的 iOS arm64 运行库分层接入，先验证基础库、协程和内存，再接入内核与窗口。尚未完成全部动态库嵌入和签名，没有可安装的 IPA。
+- [x] [ReXGlue 0.15 基础库](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424487984) 已从源码构建，并嵌入 iPhoneOS arm64 测试包。Apple Silicon 上实际验证了协程往返与恢复、时钟和手柄绑定解析。绑定解析不验证蓝牙手柄实操。
+- [ ] 接入游戏内核和内存映射，验证 16 KiB 页下的共享视图、写入与释放，再接通 SDL 的 UIKit 窗口与实体手柄。尚未完成全部动态库嵌入和签名，没有可安装的 IPA。
 
 - [ ] 在 macOS 上为选定版本生成匹配的源文件和着色器缓存，再用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
