@@ -44,6 +44,11 @@ file(GLOB reblue_lua_sources CONFIGURE_DEPENDS lua/*.c)
 # harness are not part of the library.
 list(FILTER reblue_lua_sources EXCLUDE REGEX "/(lua|onelua|ltests)\\.c$")
 set_source_files_properties(${reblue_lua_sources} PROPERTIES LANGUAGE CXX)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # Use Lua's no-shell implementation of os.execute. Setting LUA_USE_IOS
+    # globally also selects POSIX popen in liolib.c, unavailable on iPhone.
+    set_property(SOURCE lua/loslib.c APPEND PROPERTY COMPILE_DEFINITIONS LUA_USE_IOS)
+endif()
 target_sources(reblue_thirdparty PRIVATE ${reblue_lua_sources})
 target_compile_definitions(reblue_thirdparty PUBLIC
     SOL_USING_CXX_LUA=1

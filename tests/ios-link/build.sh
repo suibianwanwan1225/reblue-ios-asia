@@ -88,7 +88,12 @@ done
 for lib in "${modules[@]}"; do
   xcrun nm -gU "$app/Frameworks/lib$lib.dylib" | grep -E '(^|[[:space:]])_ReXCreateInterface$'
 done
-xcrun nm -u "$exe" | grep -E '(^|[[:space:]])_SDL_RunApp$'
+xcrun nm -u "$exe" > "$work/imports.txt"
+grep -E '(^|[[:space:]])_SDL_RunApp$' "$work/imports.txt"
+if grep -E '(^|[[:space:]])_(system|popen|pclose)$' "$work/imports.txt"; then
+  echo "Unexpected shell API in the iPhoneOS executable" >&2
+  exit 1
+fi
 grep -F '@rpath/librexbase.dylib ' "$work/libraries.txt"
 grep -F '@rpath/librexapp.dylib ' "$work/libraries.txt"
 grep -F '@rpath/librexkernel.dylib ' "$work/libraries.txt"
