@@ -125,11 +125,13 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 默认的 Actions 不带输入，只跑公开检查。需要真实程序时，由个人仓库所有者在本地执行，要求 GitHub CLI、Python 3.9+、GnuPG 和已完成的 Windows 生成目录。每次使用新的目录名。下例用 first-asia。
 
 1. `python tools/ios/cloud_build.py prepare first-asia`：只在本地生成一次性口令和加密输入。整个 out/ios-private 目录均需保密。
-2. `python tools/ios/cloud_build.py start first-asia --repo OWNER/REPO`：确认分支与本机一致后，将密文放在未发布的 GitHub 草稿。只传附件编号和密文摘要，由任务自带的只读令牌下载。口令经临时仓库密钥 REBLUE_BUILD_KEY 交接，任务排队后移除。GitHub 托管的 Mac 会解密、编译；程序或编译失败日志在上传前加密，公开的密文工件保留一天。游戏目录、Apple 账号和签名文件不参与此步骤。
+2. `python tools/ios/cloud_build.py start first-asia --repo OWNER/REPO`：确认分支与本机一致后，将密文放在未发布的 GitHub 草稿。只传附件编号和密文摘要。口令经临时仓库密钥 REBLUE_BUILD_KEY 交接，任务排队后移除。GitHub 托管的 Mac 会解密、编译；程序或编译失败日志在上传前加密，公开的密文工件保留一天。游戏目录、Apple 账号和签名文件不参与此步骤。
 3. 任务结束后运行 `python tools/ios/cloud_build.py finish first-asia`，核对版本、清理对应草稿，并下载解密到 out/ios-private/first-asia。若任务中断，核对该目录的 job.json，及时清理残留草稿和临时密钥。
 4. 成功时运行 `python tools/ios/package_ipa.py out/ios-private/first-asia/program.zip D:/reblue/game out/ios-private/reblue-unsigned.ipa`，替换游戏目录为自己的实际路径。直接使用 Mac 生成的 ZIP，避免 Windows 解压重包丢失执行权限。合包时检查权限，追加数据超过普通 ZIP 偏移上限时使用 ZIP64。结果仍待签名，不要发布。
 
-权限预检：只上传公开的 `tests/ios-link/build.sh` 到一次性草稿，手动触发工作流并只填 asset_id，不填 input_sha256。Linux 与 Mac 复用同一步骤，只读下载后在 Linux 与检出文件逐字节比较。无需等待 Mac、生成口令或传输游戏内容。用完删除本次草稿。
+权限预检：`python tools/ios/cloud_build.py probe read-test --repo OWNER/REPO` 使用独立随机口令和已提交的公开脚本 tests/ios-link/build.sh。在 Linux 上用与 Mac 相同的下载步骤取回并逐字节比较。任务结束后用 `python tools/ios/cloud_build.py finish read-test` 删除对应草稿。每次使用新目录名。
+
+[只读令牌直接下载草稿返回 403](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52529619227)。只有独立的 draft 任务具有 contents:write；限所有者在开发分支首次调度，不检出代码、不加载外部 Action，只向本仓库请求指定编号的附件地址。临时地址加密后交给只读任务，默认占位检查完全跳过此步骤。地址过期或下载失败时不发布附件。
 
 ## 进度记录
 

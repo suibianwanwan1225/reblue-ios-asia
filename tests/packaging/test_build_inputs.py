@@ -17,6 +17,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 import check_build_inputs as preflight
 import prepare_windows_inputs as windows
 import build_inputs
+import cloud_build
 import package_ipa
 
 
@@ -183,6 +184,24 @@ class PreflightTest(unittest.TestCase):
             app.getinfo(exe.filename).external_attr = 0o100644 << 16
             with self.assertRaisesRegex(ValueError, "可执行权限"):
                 package_ipa.check_program(app)
+
+    def test_failed_dispatch_removes_only_owned_secret_and_draft(self):
+        work = self.root / "probe"
+        repo = "test/project"
+        tag = "ios-transfer-" + "1" * 20
+        draft = '{"id":17,"draft":true,"tag_name":"' + tag + '"}'
+        with patch.object(cloud_build, "gh") as api, \
+             patch.object(subprocess, "check_output", side_effect=["revision", b"public fixture"]), \
+             patch.object(cloud_build.secrets, "token_hex", side_effect=["1" * 64, "1" * 20]):
+            api.side_effect = ["revision", "test", "UNRELATED", draft, "",
+                               '[{"name":"build.sh","id":23}]', "",
+                               subprocess.CalledProcessError(1, "dispatch"), "", draft, ""]
+            with self.assertRaises(subprocess.CalledProcessError):
+                cloud_build.start(work, repo, probe=True)
+            self.assertEqual((work / "build.sh").read_bytes(), b"public fixture")
+            self.assertEqual(api.call_args_list[-3].args,
+                             ("secret", "delete", "REBLUE_BUILD_KEY", "-R", repo))
+            self.assertEqual(api.call_args.args, ("api", "-X", "DELETE", "repos/test/project/releases/17"))
 
     def test_windows_configuration_failure_stops_build(self):
         assets = self.root / "assets/asia"

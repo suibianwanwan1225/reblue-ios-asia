@@ -15,8 +15,37 @@ on:
 permissions:
   contents: read
 jobs:
+  # GitHub denies read-only tokens access to draft attachments. Do not check
+  # out the repository or run any actions in this short-lived broker.
+  draft:
+    if: inputs.asset_id != '' && github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia' && github.run_attempt == 1
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      ticket: ${{ steps.resolve.outputs.ticket }}
+    steps:
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          BUILD_KEY: ${{ secrets.REBLUE_BUILD_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ASSET_ID" =~ ^[0-9]+$ && "$BUILD_KEY" =~ ^[a-f0-9]{64}$ ]]
+          url=$(printf 'Authorization: Bearer %s\n' "$GH_TOKEN" |
+            curl -q -fsS -H @- -H 'Accept: application/octet-stream' -o /dev/null \
+            -w '%{redirect_url}' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID")
+          unset GH_TOKEN
+          [[ "$url" == https://release-assets.githubusercontent.com/* ]]
+          ticket=$(printf '%s' "$url" | gpg --batch --pinentry-mode loopback \
+            --passphrase-fd 3 3<<<"$BUILD_KEY" --cipher-algo AES256 --symmetric | base64 -w0)
+          echo "ticket=$ticket" >> "$GITHUB_OUTPUT"
   check-download:
-    if: inputs.input_sha256 == '' && inputs.asset_id != '' && github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia'
+    needs: draft
+    if: inputs.input_sha256 == ''
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -25,19 +54,28 @@ jobs:
         with:
           persist-credentials: false
       - &fetch-asset
-        name: Fetch the selected draft asset with read-only access
+        name: Download the selected attachment without repository credentials
         if: inputs.asset_id != ''
         env:
-          GH_TOKEN: ${{ github.token }}
-          ASSET_ID: ${{ inputs.asset_id }}
+          TICKET: ${{ needs.draft.outputs.ticket }}
+          BUILD_KEY: ${{ secrets.REBLUE_BUILD_KEY }}
+        shell: bash
         run: |
-          [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
+          set -euo pipefail
+          [[ -n "$TICKET" && "$BUILD_KEY" =~ ^[a-f0-9]{64}$ ]]
+          url=$(printf '%s' "$TICKET" | python3 -m base64 -d |
+            gpg --batch --no-symkey-cache --pinentry-mode loopback --passphrase-fd 3 3<<<"$BUILD_KEY" --decrypt)
+          unset BUILD_KEY TICKET
+          [[ "$url" == https://release-assets.githubusercontent.com/* ]]
           mkdir -p out/ios-private
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" \
-            -H 'Accept: application/octet-stream' >out/ios-private/inputs.gpg
+          curl -q -fsS --proto '=https' --max-filesize 67108864 --retry 2 \
+            --output out/ios-private/inputs.gpg "$url"
       - run: cmp tests/ios-link/build.sh out/ios-private/inputs.gpg
   iphoneos:
-    if: (inputs.input_sha256 == '' && inputs.asset_id == '') || (inputs.input_sha256 != '' && inputs.asset_id != '' && github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia' && github.run_attempt == 1)
+    needs: draft
+    if: >-
+      !cancelled() && ((inputs.input_sha256 == '' && inputs.asset_id == '') ||
+      (inputs.input_sha256 != '' && needs.draft.result == 'success'))
     runs-on: macos-15
     timeout-minutes: 55
     steps:

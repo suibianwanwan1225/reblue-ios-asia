@@ -44,7 +44,7 @@ def prepare(work):
     print(f"已在本机加密 {work.name}/inputs.gpg，未连接 GitHub。")
 
 
-def start(work, repo):
+def start(work, repo, probe=False):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo, re.ASCII):
         raise ValueError("需要明确指定 GitHub 仓库 owner/repository")
     base = f"repos/{repo}"
@@ -56,14 +56,25 @@ def start(work, repo):
     names = gh("secret", "list", "-R", repo, "--json", "name", "--jq", ".[].name").splitlines()
     if "REBLUE_BUILD_KEY" in names or (work / "job.json").exists():
         raise ValueError("已有待处理的任务或同名密钥，请先核对")
-    source = work / "inputs.gpg"
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    if probe:
+        work.mkdir(mode=0o700, parents=True)
+        source = work / "build.sh"
+        source.write_bytes(subprocess.check_output(
+            ["git", "show", "HEAD:tests/ios-link/build.sh"], cwd=ROOT))
+        key = secrets.token_hex(32).encode("ascii")
+        digest = ""
+    else:
+        source = work / "inputs.gpg"
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        key = (work / "passphrase").read_bytes()
+        if not re.fullmatch(rb"[0-9a-f]{64}", key):
+            raise ValueError("构建口令格式不符")
     tag = "ios-transfer-" + secrets.token_hex(10)
     release = json.loads(gh("api", base + "/releases", "-f", "tag_name=" + tag,
                             "-f", "target_commitish=" + head, "-F", "draft=true"))
     if not release["draft"]:
         raise ValueError("没有创建草稿，停止上传")
-    job = {"repo": repo, "draft": release["id"], "tag": tag, "sha": head}
+    job = {"repo": repo, "draft": release["id"], "tag": tag, "sha": head, "probe": probe}
     record = work / "job.json"
     record.write_text(json.dumps(job))
     added = False
@@ -72,8 +83,7 @@ def start(work, repo):
         assets = json.loads(gh("api", f"{base}/releases/{release['id']}/assets"))
         if len(assets) != 1 or assets[0]["name"] != source.name:
             raise ValueError("临时附件核对失败")
-        gh("secret", "set", "REBLUE_BUILD_KEY", "-R", repo,
-           data=(work / "passphrase").read_bytes())
+        gh("secret", "set", "REBLUE_BUILD_KEY", "-R", repo, data=key)
         added = True
         url = gh("workflow", "run", "ios-platform.yml", "--ref", BRANCH, "-R", repo,
                  "-f", "input_sha256=" + digest, "-f", f"asset_id={assets[0]['id']}")
@@ -111,6 +121,11 @@ def finish(work):
     if status["status"] != "completed" or status["headSha"] != job["sha"]:
         raise ValueError("任务未结束或版本不符")
     remove_draft(work, job)
+    if job.get("probe"):
+        if status["conclusion"] != "success":
+            raise ValueError("附件预检未通过，已清理草稿")
+        print("公开样本下载比对通过，已清理草稿。")
+        return
     gh("run", "download", run, "-R", repo, "--name", "ios-result", "--dir", str(work))
     success = status["conclusion"] == "success"
     output = "program.zip" if success else "build.log"
@@ -124,9 +139,9 @@ def finish(work):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description="手动交接加密的 iPhone 编译输入和结果。")
-    cli.add_argument("command", choices=("prepare", "start", "finish"))
+    cli.add_argument("command", choices=("prepare", "probe", "start", "finish"))
     cli.add_argument("session", help="out/ios-private 下的独立目录名")
-    cli.add_argument("--repo", help="仅 start 需要，例如 owner/repository")
+    cli.add_argument("--repo", help="probe 和 start 需要，例如 owner/repository")
     args = cli.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.session):
         cli.error("请使用字母、数字、下划线和短横线")
@@ -134,10 +149,10 @@ if __name__ == "__main__":
     try:
         if args.command == "prepare":
             prepare(folder)
-        elif args.command == "start":
+        elif args.command in ("probe", "start"):
             if not args.repo:
                 cli.error("请用 --repo 指定目标仓库")
-            start(folder, args.repo)
+            start(folder, args.repo, probe=args.command == "probe")
         else:
             finish(folder)
     except (OSError, subprocess.CalledProcessError, ValueError, zipfile.BadZipFile) as exc:
