@@ -10,6 +10,11 @@ endif()
 add_executable(rex-platform main.cpp)
 if(REBLUE_TEST_REX_KERNEL)
     enable_language(C)
+    # SDL's offscreen GL context requires EGL. macOS auto-selects it for
+    # unflagged windows, even though this host test never renders via GL.
+    if(SDL_SOURCE)
+        set(SDL_OPENGLES OFF)
+    endif()
     include("../rex_kernel.cmake")
     if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
         # Compile the same fiber ABI in the SDK and all consumers.

@@ -50,7 +50,7 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 传入 `-DSDL_SOURCE="$PWD/out/ios-check/SDL3-3.4.14" -DSDL_SHARED=ON -DSDL_STATIC=OFF` 增加 SDL 动态模块测试。源码包的下载位置和校验值见 [build.sh](tests/ios-link/build.sh)。Linux 无桌面依赖的环境可加 `-DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF`。虚拟手柄测试使用 dummy 视频后端，检查 START、四方向、A/B、按下只报告一次、按住时断连及重连复位。
 
-[应用初始化测试](tests/rex-platform/runtime.cpp) 使用与游戏相同的[系统需求](src/app_requirements.h)，从 TitleApp::Init 走到运行阶段，处理一帧事件再退出。SDK 把 dummy 视频视为没有显示器，故此项用 SDL offscreen 窗口和 dummy 音频。主机传入 `--gpu.driver=none` 避免创建 Vulkan 窗口，验证无 Xenos 驱动时的帧计数、只读 game: 挂载及音频回调。使用临时文件和空代码模块，不调用 LaunchTitle。
+[应用初始化测试](tests/rex-platform/runtime.cpp) 使用与游戏相同的[系统需求](src/app_requirements.h)，从 TitleApp::Init 走到运行阶段，处理一帧事件再退出。SDK 把 dummy 视频视为没有显示器，故此项用 SDL offscreen 窗口和 dummy 音频。主机测试关闭 SDL_OPENGLES，防止 macOS 自动选择依赖 EGL 的离屏上下文。主机传入 `--gpu.driver=none` 避免创建 Vulkan 窗口，验证无 Xenos 驱动时的帧计数、只读 game: 挂载及音频回调。使用临时文件和空代码模块，不调用 LaunchTitle。
 
 ## 下一步，按顺序
 
@@ -87,6 +87,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [d8f0fdd](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52436882332) | Xcode 26.3 已在 Apple Silicon 编译和链接内核，协程和时钟通过 | 3 项内存和手柄解析测试均报 host allocator 外部分配错误。检查程序需像正式应用一样调用 rexglue_link_host_allocator，设备目标尚未开始 |
 | [1c79e5d](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52437318064) | 统一分配器后，Xcode 26.3 主机通过 9+6 项测试，16 KiB 页共享写读、MMIO 保护、释放重建均通过。iPhoneOS arm64 链接及 rexbase、rexppc、rexkernel 嵌入检查通过 | 未在 iPhone 实际预留地址空间或加载动态库 |
 | [7e43326](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52438524798) | Linux x86_64 的 7 项 SDK 测试各重复 10 次通过。Xcode 26.3、Apple Silicon 通过 9+7 项测试，含 SDL 动态加载和虚拟手柄。iPhoneOS arm64 测试包的 SDL_RunApp 导入、7 个 SDK 动态库、两个驱动的接口导出、SDL、MoltenVK、加载路径和 Info.plist 均通过检查 | 主机用 dummy 视频后端。未在真机创建 UIKit 窗口、显示画面或使用实体手柄，完整应用和签名待验证 |
-| 应用运行库 | Linux x86_64 通过 9 项基础测试，8 项 SDK 测试各重复 10 次通过。分别移走 rexgpu、rexapu-sdl3 和 rexfilesystem 均按预期失败，恢复后通过 | 苹果主机和设备目标待复测，尚未加载游戏 |
+| [6a8e2ff](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52440638855) | Linux x86_64 通过 9 项基础测试，8 项 SDK 测试各重复 10 次通过。分别移走 rexgpu、rexapu-sdl3 和 rexfilesystem 均按预期失败，恢复后通过 | macOS 加载模块后，SDL 离屏窗口自动尝试创建 OpenGL 上下文，因缺少 EGL 库失败。设备构建尚未开始 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
