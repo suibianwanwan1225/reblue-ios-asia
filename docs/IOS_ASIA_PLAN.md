@@ -18,7 +18,8 @@
 - [x] 仅用程序入口时工具返回成功但着色器缓存为零。第一盘 pack/!necessity.ipk 中 152 个 .vso/.pso 文件对应 142 个不同编号，生成缓存与项目清单的编号集合相等。Asia 构建现在会拒绝缺项缓存。
 - [x] Windows x64 Release 已启动，安装器报告 6049 个文件、缺失 0 个。D3D12 窗口内按回车进入主菜单，看到「新遊戲」和英文 config、exit，已看到语言设置页。返回及完整重启流程待复测。下一步优先验证 iOS 构建链和平台依赖。
 - [ ] 在独立工作树复核 [旧 iOS 版](https://github.com/n-elnouby/re-bluedragon/blob/d75617ad7ccb855906d6859adcc6a58946fc2105/docs/IOS.md) 的 SDK（e331c22）、plume、MoltenVK 与 SDL 版本。验证旧工具能读单入口清单；不要直接套用主线双入口配置。
-- [ ] 提前确认可用的 macOS/Xcode 构建环境，以及签名描述文件对扩展虚拟地址和提高内存限制两项权限的支持。缺少环境或权限时单列阻塞项，继续电脑端验证，不提前要求手机调试。
+- [x] GitHub Actions 的 macos-15、Apple Silicon 和 Xcode 26.3 已通过主机测试和 iPhoneOS arm64 链接检查。
+- [ ] 确认签名描述文件对扩展虚拟地址和提高内存限制两项权限的支持。缺少权限时单列阻塞项，继续电脑端验证，不提前要求手机调试。
 
 **交付：** 两套工具的版本、最小输入、生成结果和第一条失败原因。主线若要求 Global，先记为主线限制，不据此要求补盘。
 
@@ -62,8 +63,8 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] Linux x86_64 已从补丁源码构建 rexbase、rexppc 和 rexkernel，运行 [内核测试](../tests/rex-platform/memory.cpp)。4 KiB 主机页下的共享视图双向写读、MMIO 保护、相邻页释放、析构重建均通过。
 - [x] [Apple Silicon 16 KiB 页与内核链接](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52437318064) 已通过。主机实际运行 iOS 的匿名映射和 vm_remap，设备目标验证了 arm64、内核链接、动态库嵌入及依赖路径。
 - [x] Linux 已在测试程序中动态加载 SDL UI 和输入驱动，验证虚拟手柄菜单按键、断连与重连。
-- [ ] 核对苹果主机上的 SDL 驱动测试和设备包中的 UIKit 入口、UI 和 HID 动态库。真机窗口、实体手柄、全部运行库和签名尚未验证，没有可安装的 IPA。
-
+- [x] [苹果主机 SDL 驱动与设备包检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52438524798) 已通过。主机使用 dummy 视频后端和虚拟手柄。设备包已核对 UIKit 启动入口、UI 和 HID 模块及两个 SDL 驱动的接口导出。真机窗口、Metal 画面和实体手柄留到第 5 节验收。
+- [ ] 按 ReXGlue 启动流程补齐文件系统、XAM、XBDM、音频及 SDL 音频驱动、图形系统和应用库，验证模块加载及设备包依赖。
 - [ ] 在 macOS 上为选定版本生成匹配的源文件和着色器缓存，再用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
 
