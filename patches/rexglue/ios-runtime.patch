@@ -56,6 +56,21 @@ index 7cb5de8..77a9f04 100644
  add_subdirectory(src/xenos)
  add_subdirectory(src/ppc)
  add_subdirectory(src/filesystem)
+diff --git a/include/rex/logging/logger.h b/include/rex/logging/logger.h
+index 6a2464b..29f86e8 100644
+--- a/include/rex/logging/logger.h
++++ b/include/rex/logging/logger.h
+@@ -230,6 +230,10 @@ class REX_API Logger final : public SettingOwner, public ILogger {
+   REX_SETTING(i64, folder_budget, 0,
+               "Bytes of old log files to keep. When 0, the logger keeps all of them",
+               Range{0, 9007199254740992.0}, kInitOnly);
++  REX_SETTING(i32, file_parts, 0,
++              "For an absolute log.file_name, split folder_budget across this many files "
++              "including the current one. Values below 2 disable rotation.",
++              Range{0, 128}, kInitOnly);
+   REX_SETTING(std::string, pattern, "%^%Y-%m-%d %H:%M:%S.%e %Q %-10n %j %v%$",
+               "Layout of each line, an spdlog pattern with %Q for the level letter and %j for the "
+               "thread",
 diff --git a/include/rex/platform.h b/include/rex/platform.h
 index 372c886..773552c 100644
 --- a/include/rex/platform.h
@@ -265,6 +280,95 @@ index 56268eb..1bb11d9 100644
  }
 
  void Fiber::Destroy() {
+diff --git a/src/base/logger.cpp b/src/base/logger.cpp
+index e976175..606d8e3 100644
+--- a/src/base/logger.cpp
++++ b/src/base/logger.cpp
+@@ -16,6 +16,7 @@
+ #include <spdlog/pattern_formatter.h>
+ #include <spdlog/sinks/base_sink.h>
+ #include <spdlog/sinks/basic_file_sink.h>
++#include <spdlog/sinks/rotating_file_sink.h>
+ #include <spdlog/sinks/stdout_color_sinks.h>
+ #include <spdlog/spdlog.h>
+
+@@ -165,6 +166,36 @@ std::unique_ptr<spdlog::formatter> MakeFormatter(const std::string& pattern) {
+   return formatter;
+ }
+
++// spdlog rotates before a record, so a single huge message can otherwise
++// exceed the entire file limit. Keep the prefix on a UTF-8 boundary.
++class BoundedFormatter final : public spdlog::formatter {
++ public:
++  BoundedFormatter(std::unique_ptr<spdlog::formatter> inner, size_t limit)
++      : inner_(std::move(inner)), limit_(limit) {}
++
++  std::unique_ptr<spdlog::formatter> clone() const override {
++    return std::make_unique<BoundedFormatter>(inner_->clone(), limit_);
++  }
++
++  void format(const spdlog::details::log_msg& message, spdlog::memory_buf_t& out) override {
++    inner_->format(message, out);
++    if (out.size() <= limit_) {
++      return;
++    }
++    constexpr std::string_view suffix = "... [truncated]\n";
++    size_t end = limit_ - suffix.size();
++    while (end && (static_cast<unsigned char>(out.data()[end]) & 0xc0) == 0x80) {
++      --end;
++    }
++    out.resize(end);
++    out.append(suffix.data(), suffix.data() + suffix.size());
++  }
++
++ private:
++  std::unique_ptr<spdlog::formatter> inner_;
++  size_t limit_;
++};
++
+ std::shared_ptr<spdlog::sinks::sink> MakeConsole(bool color, const std::string& pattern) {
+   auto sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>(
+       color ? spdlog::color_mode::always : spdlog::color_mode::never);
+@@ -752,6 +783,7 @@ Result<void> Logger::State::OpenFile(const std::filesystem::path& log_root,
+     config.path = named;
+   }
+   config.folder_budget = static_cast<u64>(owner.folder_budget.Get());
++  const auto parts = static_cast<size_t>(owner.file_parts.Get());
+   const std::chrono::seconds interval(owner.flush_interval.Get());
+
+   std::string file_error;
+@@ -761,12 +793,27 @@ Result<void> Logger::State::OpenFile(const std::filesystem::path& log_root,
+     SetCrashFile({});
+     if (const auto path = log::ResolveLogFile(config); !path.empty()) {
+       try {
+-        auto opened = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.native(), false);
+-        opened->set_formatter(log::MakeFormatter(pattern));
+-        file = std::move(opened);
+-        SetCrashFile(path);
++        if (parts >= 2 && !config.path.empty() && config.folder_budget / parts >= 1024) {
++          const size_t bytes = config.folder_budget / parts;
++          spdlog::file_event_handlers events;
++          // The signal handler must follow the active file across a rotation.
++          events.after_open = [this](const spdlog::filename_t& name, std::FILE*) {
++            SetCrashFile(name);
++          };
++          auto opened = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
++              path.native(), bytes, parts - 1, true, events);
++          opened->set_formatter(std::make_unique<log::BoundedFormatter>(
++              log::MakeFormatter(pattern), std::min<size_t>(bytes, 64 * 1024)));
++          file = std::move(opened);
++        } else {
++          auto opened = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.native(), false);
++          opened->set_formatter(log::MakeFormatter(pattern));
++          file = std::move(opened);
++          SetCrashFile(path);
++        }
+         Replay(*file, true);
+       } catch (const std::exception&) {
++        SetCrashFile({});
+         file_error = std::format("log file {} could not be opened", rex::string::PathToUTF8(path));
+       }
+     }
 diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
 index ab06f5e..dc17a9c 100644
 --- a/src/base/memory_posix.cpp

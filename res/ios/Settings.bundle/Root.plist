@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PreferenceSpecifiers</key>
+  <array>
+    <dict>
+      <key>Type</key>
+      <string>PSGroupSpecifier</string>
+      <key>Title</key>
+      <string>問題診斷</string>
+      <key>FooterText</key>
+      <string>完全關閉並重新開啟遊戲後生效。日誌只儲存在「檔案」中的 re:Blue／logs，最多保留 8 份，每份 4 MiB。清除日誌不會影響存檔。分享前請先檢查檔案路徑等個人資訊。</string>
+    </dict>
+    <dict>
+      <key>Type</key>
+      <string>PSMultiValueSpecifier</string>
+      <key>Title</key>
+      <string>診斷日誌</string>
+      <key>Key</key>
+      <string>ReblueLogMode</string>
+      <key>DefaultValue</key>
+      <string>info</string>
+      <key>Titles</key>
+      <array>
+        <string>關閉</string>
+        <string>一般</string>
+        <string>詳細</string>
+      </array>
+      <key>Values</key>
+      <array>
+        <string>off</string>
+        <string>info</string>
+        <string>debug</string>
+      </array>
+    </dict>
+    <dict>
+      <key>Type</key>
+      <string>PSToggleSwitchSpecifier</string>
+      <key>Title</key>
+      <string>下次啟動時清除舊日誌</string>
+      <key>Key</key>
+      <string>ReblueClearLogs</string>
+      <key>DefaultValue</key>
+      <false/>
+    </dict>
+  </array>
+</dict>
+</plist>

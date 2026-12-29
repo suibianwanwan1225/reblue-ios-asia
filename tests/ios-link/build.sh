@@ -57,6 +57,11 @@ plutil -lint "$app/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = local.reblue.check
 test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = reblue
 test "$(plutil -extract CFBundleDevelopmentRegion raw "$app/Info.plist")" = zh-Hant
+prefs="$app/Settings.bundle/Root.plist"
+plutil -lint "$prefs"
+cmp res/ios/Settings.bundle/Root.plist "$prefs"
+test "$(plutil -extract PreferenceSpecifiers.1.Key raw "$prefs")" = ReblueLogMode
+test "$(plutil -extract PreferenceSpecifiers.2.Key raw "$prefs")" = ReblueClearLogs
 cmp thirdparty/gamecontrollerdb/gamecontrollerdb.txt "$app/gamecontrollerdb.txt"
 for item in default.xex bd_boot.ini 'pack/!necessity.ipk' pack/packmem_tw.ipk; do
   cmp "$work/link/fixtures/game/$item" "$app/game/$item"

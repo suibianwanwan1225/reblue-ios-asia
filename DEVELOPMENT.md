@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开中文主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Apple Silicon 已通过 17 项测试，覆盖 16 KiB 页内存映射、TitleApp 离屏启动和退出、临时文件只读挂载、音频回调和虚拟手柄。iPhoneOS arm64 测试包已通过 [第 12 次链接检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309)，核对了 14 个 SDK 动态库、11 个模块入口、SDL、Plume 和 MoltenVK。完整应用尚未编译和签名，没有可安装的 IPA。真机窗口、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。GitHub Actions 的 [第 14 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) 首次用正式应用源码和占位输入完成 iPhoneOS arm64 链接及包内检查。下一步要在家里的 Windows 电脑用自己的亚洲版文件生成输入，保留已安装的 game 目录。尚未用真实生成物编译 iOS 应用，没有可安装的 IPA。真机签名、内存权限、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 开发顺序和文件入口
 
@@ -11,6 +11,7 @@
 | 怎么启动和选择语言 | [应用入口](src/reblue_app.cpp) 设置 iOS 默认语言和可写目录，[启动检查](src/platform/ios_documents.h) 只读取必需文件的状态 |
 | 游戏原有词库和新增界面 | [游戏词库](src/engine/text/game_text.cpp) 读取本体词条，[界面翻译](res/embed/localization.toml) 提供新增文案和备用词，[标题菜单](src/engine/menus/title_menu.cpp) 绘制新增选项 |
 | 实体手柄怎样影响游戏 | [按键写入](src/engine/input/pad_writer.cpp) 和 [虚拟手柄测试](tests/rex-platform/sdl.cpp) |
+| 手机日志如何开关和清理 | [系统设置](res/ios/Settings.bundle/Root.plist)、[读取偏好](src/platform/ios_documents.mm)、[限制和清理](src/platform/ios_diagnostics.cpp) |
 | 怎么编译和打包 | [构建 ReXGlue 运行库](cmake/build_rexglue_runtime.cmake)、[主机生成物](cmake/ios_inputs.cmake)、[iPhone 依赖](cmake/ios_platform.cmake)、[游戏数据打包](cmake/ios_game.cmake) |
 | 没有本体能测什么 | [基础检查](tests/run.cmake)、[生成链接测试输入](tests/ios-link/create_link_test_inputs.py)、[苹果构建与检查](tests/ios-link/build.sh)。测试包不能运行游戏 |
 
@@ -65,9 +66,17 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 [应用初始化测试](tests/rex-platform/runtime.cpp) 使用与游戏相同的[系统需求](src/app_requirements.h)，从 TitleApp::Init 走到运行阶段，处理一帧事件再退出。SDK 把 dummy 视频视为没有显示器，故此项用 SDL offscreen 窗口和 dummy 音频。主机测试关闭 SDL_OPENGLES，防止 macOS 自动选择依赖 EGL 的离屏上下文。主机传入 `--gpu.driver=none` 避免创建 Vulkan 窗口，验证无 Xenos 驱动时的帧计数、只读 game: 挂载及音频回调。使用临时文件和空代码模块，不调用 LaunchTitle。
 
+## 在手机上排查启动问题
+
+在 iPhone 或 iPad 系统的「设置 → App → re:Blue → 診斷日誌」选择「關閉」「一般」（默认）或「詳細」，彻底退出游戏后重新打开。无需进入游戏菜单。开关控制应用文件日志，系统崩溃报告由 iOS 独立管理。
+
+- 「一般」记录启动检查、渲染器就绪、首次提交画面、手柄连接变化、标题状态和设置页打开。「詳細」另记菜单焦点。提交首帧后仍需肉眼确认实际显示。
+- 复现后到「文件 → 我的 iPhone / 我的 iPad → re:Blue → logs」找 `reblue.log`（当前）和 `reblue.1.log`（上一片），最旧为 `reblue.7.log`。冷启动或一片写满时轮换，常规日志每片最多 4 MiB、共 8 片，单条超过 64 KiB 会截断。崩溃信号的紧急写入可能略超限。排查两次冷启动时请保留两次对应的分片。日志只保存在本地，分享前检查个人路径等信息。
+- 关闭不会删除旧日志。打开「下次啟動時清除舊日誌」后重启，只清理上述八个文件名，开关自动复位。若继续启用日志，会新建当前文件。目录不可用或发现链接时停用本次文件日志，不影响存档。已在 Linux 用真实 SDK 和临时目录验证，手机设置界面和文件导出待实测。
+
 ## 下一步，按顺序
 
-1. 根工程已接入 [ReXGlue 平台配置](cmake/build_rexglue_runtime.cmake)，含 rex::sdk、静态 rexxenos 和 SDK 工程函数。Linux 已用临时主机配置链接应用源码及测试桩。第 13 次检查在 Lua 的 system 调用处停止。只在 loslib.c 启用 LUA_USE_IOS 后需重新运行。
+1. 在 Windows 生成单 Asia 源码、着色器缓存及头文件。现有 GitHub Actions 的平台检查固定使用隔离测试输入，重复运行它不会产出游戏。使用私有的 macOS 构建环境前先确认输入范围和 Actions 额度，不要把原件、存档、日志或签名凭据传到仓库。
 2. 按 [iOS 输入](cmake/ios_inputs.cmake) 和 [打包逻辑](cmake/ios_game.cmake) 使用同版本的主机生成物和本地 game 目录。当前 Linux 工作区没有亚洲版入口、生成源码或着色器缓存。完整应用构建后另验 SDL、MoltenVK 和 SDK 运行库加载路径、签名与内存权限。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
@@ -103,5 +112,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [6a8e2ff](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52440638855) | Linux x86_64 通过 9 项基础测试，8 项 SDK 测试各重复 10 次通过。分别移走 rexgpu、rexapu-sdl3 和 rexfilesystem 均按预期失败，恢复后通过 | macOS 加载模块后，SDL 离屏窗口自动尝试创建 OpenGL 上下文，因缺少 EGL 库失败。设备构建尚未开始 |
 | [ef96302](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309) | 仅主机测试关闭 SDL_OPENGLES。Linux 和 Xcode 26.3 各通过 9+8 项测试，Apple Silicon 的 rex.app.runtime 耗时 0.15 秒。iPhoneOS arm64 测试包链接成功，14 个 SDK 动态库、11 个模块导出、SDL_RunApp、MoltenVK 及 Info.plist 均通过检查 | 测试使用临时文件、离屏窗口和静音帧。未启动游戏，未在真机加载动态库、呈现画面、播放声音或操作手柄 |
 | [5337a9d](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52456722887) | Xcode 26.3 已编译 reblue_app、title_menu 等正式应用源码，主机测试通过 | iOS 不提供 Lua 的 loslib.c 默认使用的 system。只在此文件启用 LUA_USE_IOS，避免让 liolib.c 选择 popen。设备链接与包内检查待重跑 |
+| [634ff4f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) | 第 14 次检查通过。修正 Lua 后 Xcode 26.3 完成 10 项基础测试、9 项 SDK 主机测试及根工程 iPhoneOS arm64 链接。核对了 14 个 SDK 动态库、11 个模块入口、SDL_RunApp、手柄映射表、Info.plist、MoltenVK 和占位资源，无 shell API 导入 | 使用链接桩，未执行游戏、签名或在设备上启动 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

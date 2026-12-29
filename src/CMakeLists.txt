@@ -51,12 +51,16 @@ set(reblue_installer_only
 # GDI is left out of the precompiled header's Windows.h.
 set(reblue_windows_only
     platform/host_font.cpp)
+set(reblue_ios_only platform/ios_diagnostics.cpp)
 
 list(REMOVE_ITEM reblue_all
      ${reblue_backend_only} ${reblue_d3d12_only} ${reblue_installer_only}
-     ${reblue_windows_only})
+     ${reblue_windows_only} ${reblue_ios_only})
 
 reblue_sources(${reblue_all})
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    reblue_sources(${reblue_ios_only})
+endif()
 reblue_backend_sources(${reblue_backend_only})
 reblue_d3d12_sources(${reblue_d3d12_only})
 if(REBLUE_BUILD_INSTALLER)

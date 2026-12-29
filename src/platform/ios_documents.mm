@@ -1,8 +1,25 @@
 #include "platform/ios_documents.h"
+#include "platform/ios_diagnostics.h"
 
 #import <Foundation/Foundation.h>
 
 namespace bd::platform::ios {
+
+LogPreferences ReadLogPreferences() {
+  @autoreleasepool {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *level = [defaults stringForKey:@"ReblueLogMode"];
+    LogPreferences prefs;
+    if ([level isEqualToString:@"off"])
+      prefs.mode = LogPreferences::Mode::Off;
+    else if ([level isEqualToString:@"debug"])
+      prefs.mode = LogPreferences::Mode::Detailed;
+    prefs.clear = [defaults boolForKey:@"ReblueClearLogs"];
+    if (prefs.clear)
+      [defaults setBool:NO forKey:@"ReblueClearLogs"];
+    return prefs;
+  }
+}
 
 std::filesystem::path BundleDirectory() {
   @autoreleasepool {
@@ -26,7 +43,8 @@ void ExcludeGameDataFromBackup(const std::filesystem::path &documents) {
     for (const char *dir : {"game", "cache", "logs"}) {
       const auto path = documents / dir;
       NSString *name = [NSString stringWithUTF8String:path.c_str()];
-      if (![[NSFileManager defaultManager] fileExistsAtPath:name])
+      std::error_code ec;
+      if (!std::filesystem::is_directory(std::filesystem::symlink_status(path, ec)))
         continue;
       NSURL *url = [NSURL fileURLWithPath:name isDirectory:YES];
       NSError *error = nil;

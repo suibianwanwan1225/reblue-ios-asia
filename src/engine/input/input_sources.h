@@ -47,6 +47,9 @@ private:
 
   rex::VirtualKey consumedKey_ = rex::VirtualKey::kNone;
   u32 padHeld_ = 0;
+#if REX_PLATFORM_IOS
+  bool padConnected_ = false;
+#endif
   f32 padAnalog_[4] = {};
   int wheel_ = 0;
   std::mutex tapMutex_;

@@ -123,6 +123,10 @@ struct HostState {
   // title. It is only registered when devmode was on at boot.
   u32 debugSeqId = kSequenceNotRegistered;
   bool debugResolved = false;
+#if REX_PLATFORM_IOS
+  std::optional<TitleTaskState> lastState;
+  std::optional<u32> lastRow;
+#endif
 };
 
 std::optional<HostState> g_host;
@@ -501,6 +505,9 @@ public:
       menu_.Update(*state->GetContext());
 
       if (fade_ == ConfigFade::Hold && menu_.IsOnScreen()) {
+#if REX_PLATFORM_IOS
+        REXBD_INFO("title settings opened");
+#endif
         fade.FadeTo(0.0f, kInstant);
         fade_ = ConfigFade::None;
       }
@@ -685,6 +692,23 @@ void TitleTaskUpdate_hook(u32 titleVA) {
   }
 
   TitleRows::Get().Update();
+
+#if REX_PLATFORM_IOS
+  const auto menuState = title.State();
+  if (menuState != g_host->lastState) {
+    g_host->lastState = menuState;
+    g_host->lastRow.reset();
+    if (menuState == TitleTaskState::PressStart)
+      REXBD_INFO("title waiting for start");
+    if (menuState == TitleTaskState::Menu)
+      REXBD_INFO("title main menu, language {}",
+                 bd::engine::Language().Current().Code());
+  }
+  if (menuState == TitleTaskState::Menu && title.Cursor() != g_host->lastRow) {
+    g_host->lastRow = title.Cursor();
+    REXBD_DEBUG("title focus moved to row {}", *g_host->lastRow);
+  }
+#endif
 
   auto &settings = TitleSettings::Get();
   settings.Update(title);

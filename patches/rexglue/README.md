@@ -24,5 +24,9 @@
   关闭前销毁。主机用 dummy 视频后端和 SDL 虚拟手柄验证动态模块加载及按键事件。
   TitleApp 测试改用 offscreen 视频和 dummy 音频，SDK 会把 dummy 视频判定为没有显示器。
   设备检查另验 SDL_RunApp 和 rexapp 导入、模块入口、架构和依赖名，不在 CI 运行 UIKit。
+- 日志器增加 `log.file_parts`，默认 0，保留原有行为。设置绝对路径、至少两片且每片预算
+  至少 1 KiB 时，spdlog 在启动和写满时轮换，崩溃输出跟随当前文件。常规单条最多为
+  64 KiB 与单片预算两者中的较小值。iOS 通过 [应用配置](../../src/platform/ios_diagnostics.cpp)
+  锁定 8 片共 32 MiB。切换 SDK 补丁版本时需在干净的 v0.15.0 上重新应用。
 
 SDK 与旧版代码的许可见 [LICENSE](LICENSE)。

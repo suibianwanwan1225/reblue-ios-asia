@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace bd::platform::ios {
@@ -19,7 +20,8 @@ inline std::string PrepareStorage(const std::filesystem::path &documents) {
   for (const char *dir : {"cache", "logs", "profiles/default/saves"}) {
     std::error_code ec;
     std::filesystem::create_directories(documents / dir, ec);
-    if (ec)
+    // An unavailable log folder disables diagnostics, not the game.
+    if (ec && std::string_view(dir) != "logs")
       return std::string("無法建立資料夾，請檢查可用空間：") + dir;
   }
   return {};

@@ -72,7 +72,8 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] Linux 通过 [TitleApp 初始化和退出测试](../tests/rex-platform/runtime.cpp)，已接入文件系统、XAM、XBDM、音频及 SDL 音频驱动、图形系统和应用库。离屏测试验证临时数据目录只读、音频回调和帧计数，未执行游戏代码。
 - [x] [第 12 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52441452309) 已通过。Apple Silicon 的 17 项测试包含 TitleApp 初始化和退出，iPhoneOS arm64 已验证 14 个 SDK 动态库、11 个模块入口和依赖。主机只测离屏窗口和静音帧。
 - [x] 在根 CMake 工程接入已测试的运行库，补齐应用使用的 rex::sdk、静态 rexxenos 和 SDK 构建函数。Linux 主机通过应用源码与临时链接桩的链接检查。
-- [ ] 使用 [无本体测试输入](../tests/ios-link/create_link_test_inputs.py) 做根工程的 iPhoneOS arm64 链接检查，核对应用资源布局和内嵌依赖。
+- [x] [第 14 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) 使用 [无本体测试输入](../tests/ios-link/create_link_test_inputs.py) 完成根工程的 iPhoneOS arm64 链接，应用资源布局和内嵌依赖检查通过。占位包不能运行游戏。
+- [x] 增加系统设置中的日志级别和下次启动清除选项。Linux 主机验证关闭、普通、详细、分片、清理及异常链接保护。使用说明见 [手机日志](../DEVELOPMENT.md#在手机上排查启动问题)。
 - [ ] 使用匹配的主机生成源码、着色器缓存和 SPIR-V 头，在 macOS 用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
 
@@ -84,6 +85,7 @@ cmake --build out/build/win-asia --target reblue -j 6
 ## 5. 最后一次集中真机验收
 
 - [ ] 安装完整候选包，连接实体手柄，执行开头的两次冷启动验收。全程无需导入数据。记录应用版本、语言、首帧时间、峰值内存、输入结果和异常退出信息。
+- [ ] 在 iPhone 和 iPad 上确认系统设置、日志轮换、文件导出和单次清理。保留第一次验收日志后再测试清理，核对存档未受影响。
 - [ ] 有手柄后补测连接、断连、重连、方向、确认、返回、肩键和摇杆。优先用 SDL 标准映射，仅修正实测差异。
 - [ ] 若失败，按启动节点定位到签名、内存、文件、渲染或输入，回电脑修复后再上机。通过后再规划进入新游戏和存档测试。
 

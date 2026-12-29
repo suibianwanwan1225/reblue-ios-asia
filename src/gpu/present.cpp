@@ -318,7 +318,8 @@ void Video::Present(GuestTexture *frontBuffer) {
 
   const u32 cur = s.frame.load(std::memory_order_relaxed);
   GpuTimerEnd(s.command_list, cur);
-  if (!SubmitAndPresentLocked(s, texture_index)) {
+  const bool presented = SubmitAndPresentLocked(s, texture_index);
+  if (!presented) {
     if (!CheckDeviceRemoved("swapchain present"))
       s.resize_requested.store(true, std::memory_order_release);
   }
@@ -333,6 +334,11 @@ void Video::Present(GuestTexture *frontBuffer) {
   REX_GRAPHICS()->ReportFrame();
   Video::SyncBackBufferSizeLocked();
   lock.unlock();
+#if REX_PLATFORM_IOS
+  if (presented)
+    REXLOG_CAT_FIRST(rex::log::bd, rex::log::Level::kInfo, 1,
+                     "first game frame submitted to swap chain");
+#endif
   {
     REX_PROFILE_SCOPE("DrainSlot");
     DrainSlot(s, reclaimed);

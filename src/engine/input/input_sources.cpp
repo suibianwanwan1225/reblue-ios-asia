@@ -10,6 +10,7 @@
 #include <rex/hid/input_system.h>
 
 #include "core/cvar_table.h"
+#include "core/logging.h"
 #include "core/mem.h"
 #include "engine/debug/mindows.h"
 #include "engine/graphics/frame_clock.h"
@@ -156,6 +157,13 @@ bool InputSources::TakePadInputSeen() {
 void InputSources::Sample(u32 padBlock) {
   auto &hid = *REX_INPUT();
   if (const auto *pad = mem::try_at<const PadBlock_t>(padBlock)) {
+#if REX_PLATFORM_IOS
+    const bool connected = pad->connected != 0;
+    if (connected != padConnected_) {
+      padConnected_ = connected;
+      REXBD_INFO("game controller {}", connected ? "connected" : "disconnected");
+    }
+#endif
     padHeld_ = pad->held;
     for (int i = 0; i < 4; ++i)
       padAnalog_[i] = pad->analog[i];

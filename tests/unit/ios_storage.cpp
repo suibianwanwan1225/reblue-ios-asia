@@ -22,6 +22,15 @@ bool Run(std::string_view test, const fs::path &docs) {
     std::ofstream(docs / "profiles") << "occupied";
     return !PrepareStorage(docs).empty() && !PrepareStorage({}).empty();
   }
+  if (test == "logs_unavailable") {
+    std::ofstream(docs / "logs") << "occupied";
+    if (!PrepareStorage(docs).empty())
+      return false;
+    const auto save = docs / "profiles/default/saves/slot";
+    std::ofstream(save) << "existing";
+    return PrepareStorage(docs).empty() && fs::file_size(save) == 8 &&
+           fs::is_regular_file(docs / "logs") && fs::file_size(docs / "logs") == 8;
+  }
   if (test == "missing")
     return CheckGame(game, true).find("重新安裝") != std::string::npos &&
            CheckGame(game, false).find("我的 iPhone") != std::string::npos;

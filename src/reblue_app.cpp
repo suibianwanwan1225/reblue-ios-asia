@@ -56,6 +56,7 @@
 #include "gpu/gpu.h"
 #include "installer/installer.h"
 #ifdef REBLUE_PLATFORM_IOS
+#include "platform/ios_diagnostics.h"
 #include "platform/ios_documents.h"
 #include "platform/ios_window.h"
 #endif
@@ -64,7 +65,9 @@
 
 namespace {
 
+#ifndef REBLUE_PLATFORM_IOS
 constexpr u64 kLogDirBudget = u64(50) << 20;
+#endif
 
 // The install found without the wizard.
 struct EarlyInstall {
@@ -126,6 +129,8 @@ rex::Result<i32> ReblueApp::OnToolAction(const rex::CLIActionHit &hit) {
 rex::Result<void> ReblueApp::OnInit() {
 #ifdef REBLUE_PLATFORM_IOS
   // Check before RepairLanguages can change a partially copied game tree.
+  REXBD_INFO("iOS startup: checking {} game data",
+             REBLUE_IOS_BUNDLED_GAME ? "bundled" : "Documents");
   const auto game = GetTitleRuntime().GetTitlePaths().game_root.Get();
   if (auto error = bd::platform::ios::CheckGame(game, REBLUE_IOS_BUNDLED_GAME);
       !error.empty())
@@ -295,6 +300,9 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   if (auto error = bd::platform::ios::PrepareStorage(documents); !error.empty())
     return rex::Err<void>(rex::ErrorCategory::kConfig, error);
   bd::platform::ios::ExcludeGameDataFromBackup(documents);
+  if (auto log = bd::platform::ios::ConfigureDiagnostics(
+          documents, bd::platform::ios::ReadLogPreferences()); !log)
+    REXBD_WARN("{}", log.error().message);
   title("app.root", documents.string());
   title("bd.language", "tw");
   title("bd.update_check", "false");
@@ -317,7 +325,9 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
   title("ui.cursor_timeout", "5");
   // The F3 slot is reblue's own frame time overlay.
   title("ui.bind.debug", "");
+#ifndef REBLUE_PLATFORM_IOS
   title("log.folder_budget", std::to_string(kLogDirBudget));
+#endif
   if (auto set = GetTitleRuntime().GetKernelSettings().debug_text_encoding.Set("shift_jis");
       !set)
     REXBD_WARN("default kernel.debug_text_encoding not applied: {}", set.error().message);
@@ -493,14 +503,19 @@ rex::Result<void> ReblueApp::OnTitleLaunch(rex::kernel::TitleRuntime &title) {
   if (!CreateDevice())
     return rex::Err<void>(rex::ErrorCategory::kRuntime,
                           bd::I18N::Get().Text("error.startup.renderer"));
+#ifdef REBLUE_PLATFORM_IOS
+  REXBD_INFO("iOS renderer ready: {}", bd::gpu::Video::BackendName());
+#endif
   return rex::Ok();
 }
 
 bool ReblueApp::CreateDevice() {
   rex::ui::IUISystem &ui = GetUI();
   const auto native = ui.GetNativeWindow();
-  if (!native)
+  if (!native) {
+    REXBD_ERROR("renderer initialization failed: missing native window");
     return false;
+  }
   u32 width = static_cast<u32>(ui.GetSettings().window_width.Get());
   u32 height = static_cast<u32>(ui.GetSettings().window_height.Get());
   if (!width || !height) {

@@ -4,6 +4,10 @@ function(reblue_ios_platform target)
     set(platform "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/platform")
     target_sources(${target} PRIVATE
         "${platform}/ios_documents.mm" "${platform}/ios_window.mm")
+    set(preferences "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../res/ios/Settings.bundle/Root.plist")
+    target_sources(${target} PRIVATE "${preferences}")
+    set_source_files_properties("${preferences}" PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources/Settings.bundle")
     # rex/platform/native_window.h includes rex/types.h (std::byteswap).
     set_target_properties(${target} PROPERTIES
         OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED YES OBJCXX_EXTENSIONS OFF

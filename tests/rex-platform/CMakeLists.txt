@@ -51,6 +51,13 @@ if(REBLUE_TEST_REX_KERNEL)
         add_test(NAME rex.app.runtime COMMAND rex-runtime --gpu.driver=none)
         set_tests_properties(rex.app.runtime PROPERTIES TIMEOUT 30
             ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=offscreen")
+        add_executable(ios-diagnostics ios_diagnostics.cpp ../../src/platform/ios_diagnostics.cpp)
+        reblue_link_rex_app(ios-diagnostics)
+        foreach(case IN ITEMS rotation normal disabled clear blocked hardlink)
+            add_test(NAME logs.${case} COMMAND ios-diagnostics --gpu.driver=none)
+            set_tests_properties(logs.${case} PROPERTIES TIMEOUT 30
+                ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=offscreen;LOG_CASE=${case}")
+        endforeach()
     endif()
     foreach(case IN ITEMS aliases protection release)
         add_test(NAME rex.memory.${case} COMMAND rex-memory "${case}")

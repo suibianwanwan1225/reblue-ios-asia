@@ -8,7 +8,7 @@ target_include_directories(ios_storage PRIVATE ../src)
 if(MSVC)
     target_compile_options(ios_storage PRIVATE /utf-8)
 endif()
-foreach(case IN ITEMS writable blocked missing incomplete complete)
+foreach(case IN ITEMS writable blocked logs_unavailable missing incomplete complete)
     add_test(NAME storage.${case} COMMAND ios_storage "${case}")
 endforeach()
 
