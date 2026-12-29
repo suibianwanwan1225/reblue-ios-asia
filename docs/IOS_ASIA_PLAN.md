@@ -77,7 +77,10 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] 系统设置有关闭、一般、详细三档日志。每次冷启动及游戏内重启自动清空上次的诊断日志。Linux 主机验证分片、关闭时清理、连续重启不回放和异常链接保护。使用说明见 [手机日志](../DEVELOPMENT.md#在手机上排查启动问题)。
 - [x] [第 17 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52525384010) 在共用构建脚本下通过 14 项基础测试、15 项 SDK 测试和占位包链接。合包功能仅用合成文件验证。
 - [x] [草稿附件预检](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52531261207) 已用公开样本验证下载和清理。手动启动[真实构建](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52533219525)已通过附件授权，但 GitHub 报告 ARM 机位不足，编译未开始。见[排查顺序](../DEVELOPMENT.md#无-mac-时的手动构建)。
-- [ ] 使用匹配的主机生成源码、着色器缓存和 SPIR-V 头，在 macOS 用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
+- [x] [标准 Intel Mac](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52536494078) 已用 Xcode 26.3 交叉编译占位 iPhoneOS arm64 程序，验证动态库和加载路径。此机型不能代替 Apple Silicon 的内核和内存运行测试。
+- [x] 使用真实的主机生成源码、着色器缓存和 SPIR-V 头在 [Intel Mac 构建 iPhoneOS arm64 程序](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52541057098)。程序、SDL、MoltenVK 和 14 个 SDK 动态库已检查架构、平台和加载路径。
+- [x] Windows 合入 6049 个文件，完整未签名 IPA 为 11.48 GiB。逐项比对文件路径和大小，全部 CRC、ZIP64 目录与繁中区域设置通过。未包含安装标记。
+- [x] Windows 端 iLoader 2.4.8 能读取完整 ZIP64 包。签名资源清单覆盖 6049 个游戏文件。当前描述文件未列出扩展虚拟地址和提高内存上限，实际应用的启动及内存预算待验。
 - [x] 合成数据触发 ZIP64 目录偏移，读回资源并核对 CRC 和主程序执行位；拒绝丢失执行位的程序包。此测试不验证签名工具对大包的支持。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
 

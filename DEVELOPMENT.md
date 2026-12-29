@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单，真实编译输入已在本地预检。默认的苹果检查用占位入口，不能启动游戏。下一步是用真实输入编译，再在本机合包。签名、内存权限、Metal 画面和实体手柄待验。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。真实程序在 Intel Mac 上编译通过，Windows 已生成并验证 11.48 GiB 的完整未签名 IPA，iLoader 已解压并生成签名。下一步是验证安装和首次冷启动。默认的苹果检查用占位入口，不能启动游戏。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 开发顺序和文件入口
 
@@ -82,8 +82,8 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 下一步，按顺序
 
-1. Windows 已预检真实输入。运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip` 可按清单导出编译所需的文件。这个压缩包是私有数据，不要提交、发布或放入公开构建日志。
-2. 在干净的 Apple Silicon 工作区将输入包放到同一路径，运行 `bash tools/ios/build.sh program`。该模式直接编译根工程，选用 REBLUE_IOS_DEFER_GAME，后续在 Windows 将 game 加入应用包再签名。默认检查仍只用隔离占位输入。完整应用需另验运行库加载、签名与内存权限。
+1. 已有 `out/ios-private/reblue-unsigned.ipa` 时先按[安装前检查](#windows-安装前检查)安排解压空间，核对正式签名及内存权限，安装并记录第一轮启动日志。IPA 只在本机使用，不提交或发布。
+2. 若需重建，可按下方[无 Mac 构建步骤](#无-mac-时的手动构建)操作。有 Mac 时在 Windows 运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip`，将输入包移至干净 Mac 工作区相同路径，再执行 `bash tools/ios/build.sh program`。程序编译和游戏数据合包分开，正式包在签名前就要包含 game。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
 
@@ -171,5 +171,7 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [819e5a7](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52525384010) | 第 17 次检查通过。Xcode 26.3 完成 14 项基础测试、15 项 SDK 测试和占位包链接。Windows 已对真实生成物做打包、解包及加密往返校验 | 仍需验证云端交接和实际程序编译 |
 | [e29d54f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52531261207) | Linux 公开样本预检通过：隔离授权、加密地址、取回 97 字节脚本并逐字节比对，临时草稿与密钥均已清理。Windows 14 项测试通过 | 预检跳过 iPhoneOS。真实任务在本机创建进程前被拒，未上传真实输入，未生成程序包 |
 | [6a6f900](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52533219525/job/162531894450) | 手动发起真实构建成功。隔离授权通过，临时密钥已删除。GitHub 报告 macOS arm64 容量不足，排队 15 分钟后分配失败 | 设备任务执行 0 步，无程序或编译日志。改用标准 Intel Mac 验证交叉编译 |
+| [0a0b1a0](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52536494078) | macos-15-intel 排队约 5 分钟，执行 15 分 28 秒。Xcode 26.3 完成 14 项基础测试、占位程序 iPhoneOS arm64 链接、运行库检查和 MoltenVK 验证 | 未运行 Apple Silicon 专用的 15 项 SDK 主机测试。占位入口不能用于真机验收 |
+| [eaa6b4b](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52541057098) | 真实输入 246 项，Intel Mac 正式构建步骤耗时 27 分 07 秒。加密回传后，Windows 合入 6049 个文件，共 12,306,366,005 字节。最终 IPA 12,327,820,060 字节，核对完整清单、文件大小、逐项 CRC、ZIP64、zh-Hant、主程序及 16 个库的 iPhoneOS arm64 标识。临时草稿和密钥已清理 | 本机 iLoader 2.4.8 解压并生成了签名，CodeResources 包含 6049 个游戏文件。7 天描述文件未列出两项内存权限。安装启动、内存预算、Metal 画面、菜单文字和实体手柄待验 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
