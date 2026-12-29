@@ -99,6 +99,21 @@ index efb1da9..2ba2608 100644
    std::vector<u8> stack_;
    void (*entry_)(void*) = nullptr;
    void* arg_ = nullptr;
+diff --git a/src/base/CMakeLists.txt b/src/base/CMakeLists.txt
+index 91d0546..916513d 100644
+--- a/src/base/CMakeLists.txt
++++ b/src/base/CMakeLists.txt
+@@ -179,6 +179,10 @@ target_link_libraries(
+ if (WIN32)
+   target_link_libraries(rexbase PRIVATE winmm ws2_32)
+ else ()
++  if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
++    # A static try_compile never checks iconv symbols against the system library.
++    set(Iconv_IS_BUILT_IN FALSE)
++  endif ()
+   find_package(Iconv REQUIRED)
+   target_link_libraries(rexbase PUBLIC Iconv::Iconv)
+ endif ()
 diff --git a/src/base/exception_handler_posix.cpp b/src/base/exception_handler_posix.cpp
 index e131191..023afbd 100644
 --- a/src/base/exception_handler_posix.cpp

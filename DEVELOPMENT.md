@@ -67,5 +67,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [07c6193](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52420872139) | Windows 和 macOS 上 9 项测试通过。Xcode 16.4 按 C++23 编译三个 Objective-C++ 文件；iPhoneOS arm64 链接及 Info.plist 校验通过 | 未在设备上执行，未链接完整 ReXGlue |
 | [d73d441](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52421129961) | 由应用和测试共用的 CMake 规则将 SDL 3.4.14 放进 Frameworks；主程序与库的 iOS 平台标识、arm64、@rpath 依赖名和加载目录均通过检查 | 尚未验证运行时加载和签名 |
 | [c92b3f6](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52422298869) | Xcode 链接 Plume Vulkan 后端，设备测试包内 MoltenVK 1.4.2 的架构、依赖名及 Info.plist 检查通过 | 没有在设备上初始化 Vulkan 或呈现画面 |
+| [329dbdb](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424020054) | Windows 和 Apple Silicon 各通过 9+3 项测试，Xcode 26.3 在 macOS 实际运行 iOS 协程后端 | iPhoneOS 首次链接 rexbase 缺 GetPerfSettings、CloseCSV 和 iconv；需保留 counter.cpp 并显式查找系统库 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

@@ -10,7 +10,9 @@ include("${repo}/cmake/ios_plume.cmake")
 set(REXGLUE_BASE_ONLY ON)
 set(REXGLUE_BUILD_TESTS OFF)
 set(REXGLUE_ENABLE_TRACY OFF)
-set(REXGLUE_ENABLE_PERF_COUNTERS OFF)
+# init.cpp always needs GetPerfSettings and CloseCSV. The SDK keeps counter
+# instrumentation disabled in Release while still providing these symbols.
+set(REXGLUE_ENABLE_PERF_COUNTERS ON)
 add_subdirectory("${REXSDK_DIR}" rexglue-sdk EXCLUDE_FROM_ALL)
 add_subdirectory("${SDL_SOURCE}" sdl EXCLUDE_FROM_ALL)
 reblue_ios_plume()
