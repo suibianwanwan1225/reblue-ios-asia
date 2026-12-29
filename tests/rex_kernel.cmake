@@ -24,3 +24,12 @@ function(reblue_test_sdl_drivers target)
     # ReXGlue discovers these modules alongside rexbase at run time.
     add_dependencies(${target} rex::ui-sdl3 rex::hid-sdl3)
 endfunction()
+
+function(reblue_link_rex_app target)
+    include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../cmake/rex_runtime.cmake")
+    reblue_link_rex_test(${target} rex::app)
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/support"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src" "${REXSDK_DIR}/tests")
+    target_link_libraries(${target} PRIVATE SDL3::SDL3)
+    add_dependencies(${target} ${REBLUE_REX_RUNTIME})
+endfunction()

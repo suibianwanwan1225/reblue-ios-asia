@@ -44,6 +44,7 @@
 
 #include <rex/module.h>
 
+#include "app_requirements.h"
 #include "audio/audio.h"
 #include "core/app_root.h"
 #include "core/build_info.h"
@@ -108,9 +109,7 @@ ReblueApp::ReblueApp() : rex::app::TitleApp("reblue", GetRecompiledModules()) {}
 ReblueApp::~ReblueApp() = default;
 
 rex::AppSysRequirements ReblueApp::GetRequirements() const {
-  // reblue renders natively, so it names no graphics family and no Xenos
-  // provider loads.
-  return {.graphics_family = rex::GraphicsFamily::kNone, .audio = true, .input = true, .ui = true};
+  return bd::kAppRequirements;
 }
 
 rex::Result<i32> ReblueApp::OnToolAction(const rex::CLIActionHit &hit) {

@@ -23,5 +23,5 @@ jobs:
         run: cmake -P tests/run.cmake
       - name: Get pinned Plume and Vulkan dependencies
         run: git submodule update --init --recursive thirdparty/plume
-      - name: Test arm64 fibers and guest memory, link iPhone kernel and graphics
+      - name: Test the arm64 runtime and link iPhone app modules and graphics
         run: bash tests/ios-link/build.sh

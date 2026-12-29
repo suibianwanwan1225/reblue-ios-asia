@@ -2,7 +2,7 @@
 #include "platform/ios_documents.h"
 #include "platform/ios_window.h"
 #include "platform/native_window.h"
-#include "sdl_drivers.h"
+#include "runtime_app.h"
 #include <SDL3/SDL_video.h>
 #include <plume_apple.h>
 #include <rex/chrono.h>
@@ -15,28 +15,29 @@ namespace plume {
 std::unique_ptr<RenderInterface> CreateVulkanInterface();
 }
 
-int main(int, char **) {
+int CheckDevice(reblue::test::RuntimeApp &app, const rex::CLIArgList &args) {
   @autoreleasepool {
     if (!rex::Clock::GetHostTickFrequency() || !rex::ParseInputSource("PadStart") ||
         rex::platform::Fiber::GetCurrent())
       return 5;
     // Force a real kernel import in the device executable. Execution is tested on the host.
     static_assert(rex::memory::detail::kPhysicalOffsetInCode);
-    rex::kernel::GuestAddressSpace memory;
-    if (!memory.Initialize() || !memory.GetFileName().empty())
-      return 6;
+    {
+      rex::kernel::GuestAddressSpace memory;
+      if (!memory.Initialize() || !memory.GetFileName().empty())
+        return 6;
+    }
     const auto docs = bd::platform::ios::DocumentsDirectory();
     const auto bundle = bd::platform::ios::BundleDirectory();
     if (docs.empty() || bundle.empty())
       return 1;
-    reblue::test::SDLDrivers drivers;
-    if (!drivers.Start() || !drivers.ui->HasDisplay())
+    if (!app.Init(args) || !app.GetUI().HasWindow())
       return 7;
-    const auto native = drivers.ui->GetNativeWindow();
+    const auto native = app.GetUI().GetNativeWindow();
     if (!native || native->type != rex::NativeWindow::Type::kUIKit || !native->window ||
         !native->layer || !native->sdl)
       return 8;
-    const auto again = drivers.ui->GetNativeWindow();
+    const auto again = app.GetUI().GetNativeWindow();
     if (!again || again->layer != native->layer)
       return 10;
     // Refer to the same entry point as gpu/device.cpp so the linker actually
@@ -57,3 +58,11 @@ int main(int, char **) {
     return width > 0 && height > 0 && size.width == width && size.height == height ? 0 : 3;
   }
 }
+
+int RunCheck(reblue::test::RuntimeApp &app, const rex::CLIArgList &args) {
+  const int result = CheckDevice(app, args);
+  const int shutdown = app.Shutdown();
+  return result ? result : shutdown;
+}
+
+REX_TITLE_APP_MAIN(reblue::test::RuntimeApp, RunCheck)

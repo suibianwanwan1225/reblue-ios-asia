@@ -10,10 +10,8 @@ include("${repo}/cmake/ios_plume.cmake")
 include("../rex_kernel.cmake")
 reblue_ios_plume()
 add_executable(ios-check MACOSX_BUNDLE main.mm)
-reblue_link_rex_test(ios-check rex::kernel)
-reblue_test_sdl_drivers(ios-check)
+reblue_link_rex_app(ios-check)
 target_link_libraries(ios-check PRIVATE plume)
-target_include_directories(ios-check PRIVATE "${repo}/src")
 reblue_ios_platform(ios-check)
 set_target_properties(ios-check PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER local.reblue.check

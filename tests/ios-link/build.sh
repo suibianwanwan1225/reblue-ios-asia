@@ -26,7 +26,7 @@ else
   git -C "$rex" apply --reverse --check "$patch"
 fi
 git -C "$rex" submodule update --init --depth=1 --jobs=4 -- \
-  thirdparty/{tomlplusplus,simde,xxHash,spdlog,imgui,excrypt,tlsf,FFmpeg}
+  thirdparty/{tomlplusplus,simde,xxHash,spdlog,imgui,excrypt,tlsf,FFmpeg,libmspack}
 
 fetch sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz \
   30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb
@@ -69,17 +69,22 @@ test -n "$sdl"
 embedded="$app/Frameworks/${sdl#@rpath/}"
 check_device_binary "$embedded"
 xcrun otool -D "$embedded" | grep -Fx "$sdl"
-for lib in rexbase rexppc rexkernel rexui rexui-sdl3 rexhid rexhid-sdl3; do
+modules=(rexfilesystem rexxam rexxbdm rexkernel rexhid rexapu rexui rexgpu
+         rexapu-sdl3 rexhid-sdl3 rexui-sdl3)
+for lib in rexbase rexppc rexapp "${modules[@]}"; do
   dylib="$app/Frameworks/lib$lib.dylib"
   check_device_binary "$dylib"
   xcrun otool -D "$dylib" | grep -Fx "@rpath/lib$lib.dylib"
   if [[ "$lib" == *-sdl3 ]]; then
     xcrun otool -L "$dylib" | grep -F "$sdl "
-    xcrun nm -gU "$dylib" | grep -E '(^|[[:space:]])_ReXCreateInterface$'
   fi
+done
+for lib in "${modules[@]}"; do
+  xcrun nm -gU "$app/Frameworks/lib$lib.dylib" | grep -E '(^|[[:space:]])_ReXCreateInterface$'
 done
 xcrun nm -u "$exe" | grep -E '(^|[[:space:]])_SDL_RunApp$'
 grep -F '@rpath/librexbase.dylib ' "$work/libraries.txt"
+grep -F '@rpath/librexapp.dylib ' "$work/libraries.txt"
 grep -F '@rpath/librexkernel.dylib ' "$work/libraries.txt"
 xcrun otool -L "$app/Frameworks/librexkernel.dylib" | grep -F '@rpath/librexppc.dylib '
 framework="$app/Frameworks/MoltenVK.framework"

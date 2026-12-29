@@ -26,8 +26,9 @@ function(reblue_ios_platform target)
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${mvk}"
             "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework"
         VERBATIM)
-    foreach(library IN ITEMS SDL3::SDL3 rex::base rex::ppc rex::kernel
-            rex::ui rex::ui-sdl3 rex::hid rex::hid-sdl3)
+    include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/rex_runtime.cmake")
+    add_dependencies(${target} ${REBLUE_REX_RUNTIME})
+    foreach(library IN ITEMS SDL3::SDL3 ${REBLUE_REX_RUNTIME})
         get_target_property(library_type ${library} TYPE)
         if(NOT library_type STREQUAL "SHARED_LIBRARY")
             continue()

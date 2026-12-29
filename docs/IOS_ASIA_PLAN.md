@@ -64,7 +64,8 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] [Apple Silicon 16 KiB 页与内核链接](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52437318064) 已通过。主机实际运行 iOS 的匿名映射和 vm_remap，设备目标验证了 arm64、内核链接、动态库嵌入及依赖路径。
 - [x] Linux 已在测试程序中动态加载 SDL UI 和输入驱动，验证虚拟手柄菜单按键、断连与重连。
 - [x] [苹果主机 SDL 驱动与设备包检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52438524798) 已通过。主机使用 dummy 视频后端和虚拟手柄。设备包已核对 UIKit 启动入口、UI 和 HID 模块及两个 SDL 驱动的接口导出。真机窗口、Metal 画面和实体手柄留到第 5 节验收。
-- [ ] 按 ReXGlue 启动流程补齐文件系统、XAM、XBDM、音频及 SDL 音频驱动、图形系统和应用库，验证模块加载及设备包依赖。
+- [x] Linux 通过 [TitleApp 初始化和退出测试](../tests/rex-platform/runtime.cpp)，已接入文件系统、XAM、XBDM、音频及 SDL 音频驱动、图形系统和应用库。离屏测试验证临时数据目录只读、音频回调和帧计数，未执行游戏代码。
+- [ ] 验证 Apple Silicon 的 TitleApp 初始化以及 iPhoneOS 的 14 个 SDK 动态库、11 个模块入口和依赖。
 - [ ] 在 macOS 上为选定版本生成匹配的源文件和着色器缓存，再用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
 

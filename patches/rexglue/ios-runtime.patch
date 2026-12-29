@@ -1,12 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7cb5de8..51ab98b 100644
+index 7cb5de8..545ddef 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -45,6 +45,7 @@ endif ()
  set(CMAKE_FOLDER "sdk")
 
  option(REXGLUE_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
-+option(REXGLUE_PLATFORM_ONLY "Build the kernel and optional SDL drivers for platform validation" OFF)
++option(REXGLUE_PLATFORM_ONLY "Build the kernel and optional SDL app runtime for platform validation" OFF)
  option(REXGLUE_BUILD_PPC_TESTS "Build PPC instruction tests" OFF)
  option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
  option(REXGLUE_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
@@ -31,7 +31,7 @@ index 7cb5de8..51ab98b 100644
  if (REXGLUE_ENABLE_TSAN)
    string(APPEND REX_OUTPUT_DIR "-tsan")
  endif ()
-@@ -311,6 +317,15 @@ add_compile_options(
+@@ -311,6 +317,21 @@ add_compile_options(
  )
 
  add_subdirectory(src/base)
@@ -39,8 +39,14 @@ index 7cb5de8..51ab98b 100644
 +  add_subdirectory(src/ppc)
 +  add_subdirectory(src/kernel)
 +  if (TARGET SDL3::SDL3)
-+    add_subdirectory(src/ui)
++    add_subdirectory(src/filesystem)
++    add_subdirectory(src/gpu)
++    add_subdirectory(src/apu)
 +    add_subdirectory(src/hid)
++    add_subdirectory(src/ui)
++    add_subdirectory(src/xam)
++    add_subdirectory(src/xbdm)
++    add_subdirectory(src/app)
 +  endif ()
 +  return()
 +endif ()
@@ -396,6 +402,20 @@ index 157c9d8..14461f6 100644
 
 +#endif
  }  // namespace rex::platform
+diff --git a/src/gpu/CMakeLists.txt b/src/gpu/CMakeLists.txt
+index ce26b83..4bfc7ba 100644
+--- a/src/gpu/CMakeLists.txt
++++ b/src/gpu/CMakeLists.txt
+@@ -16,7 +16,8 @@ target_include_directories(
+ )
+ rexglue_add_version_resource(rexgpu DESCRIPTION "ReXGlue graphics")
+
+-if (NOT WIN32 AND NOT APPLE)
++# The platform check uses GraphicsFamily::kNone and builds no Xenos window surfaces.
++if (NOT WIN32 AND NOT APPLE AND NOT REXGLUE_PLATFORM_ONLY)
+   find_package(PkgConfig REQUIRED)
+   pkg_check_modules(X11_XCB REQUIRED x11-xcb)
+   pkg_check_modules(WAYLAND REQUIRED wayland-client)
 diff --git a/src/gpu/xenos/host/surface.cpp b/src/gpu/xenos/host/surface.cpp
 index e902a8a..66f94d0 100644
 --- a/src/gpu/xenos/host/surface.cpp
@@ -709,28 +729,31 @@ index febd5c3..2f9f714 100644
 
  bool SDL3UIDriver::WaitEvents(IUIEventListener& listener, u32 timeout_ms) {
 diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
-index e90cd21..83978e4 100644
+index e90cd21..41451bc 100644
 --- a/thirdparty/CMakeLists.txt
 +++ b/thirdparty/CMakeLists.txt
-@@ -46,6 +46,9 @@ set(REQUIRED_SUBMODULES
+@@ -46,6 +46,12 @@ set(REQUIRED_SUBMODULES
  )
 
  list(APPEND REQUIRED_SUBMODULES glslang)
 +if (REXGLUE_PLATFORM_ONLY)
 +  set(REQUIRED_SUBMODULES tomlplusplus simde xxHash spdlog imgui excrypt tlsf FFmpeg)
++  if (TARGET SDL3::SDL3)
++    list(APPEND REQUIRED_SUBMODULES libmspack)
++  endif ()
 +endif ()
 
  if (REXGLUE_ENABLE_TRACY)
    list(APPEND REQUIRED_SUBMODULES tracy)
-@@ -97,6 +100,7 @@ target_include_directories(
+@@ -97,6 +103,7 @@ target_include_directories(
  # Compiled libraries (vendored sources)
  #=============================================================================
 
-+if (NOT REXGLUE_PLATFORM_ONLY)
++if (NOT REXGLUE_PLATFORM_ONLY OR TARGET SDL3::SDL3)
  # libmspack - LZX decompression for XEX images (lzxd.c only)
  set(MSPACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmspack/libmspack/mspack")
  add_library(mspack STATIC ${MSPACK_DIR}/lzxd.c)
-@@ -105,6 +109,7 @@ target_include_directories(
+@@ -105,6 +112,7 @@ target_include_directories(
  )
  # Suppress warnings in third-party C code
  target_compile_options(mspack PRIVATE -w)
@@ -738,7 +761,7 @@ index e90cd21..83978e4 100644
 
  # ExCrypt - XeCrypt compatible primitives (git submodule, built from the sources it ships)
  set(EXCRYPT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/excrypt/src")
-@@ -173,6 +178,7 @@ set(SPDLOG_SYSTEM_INCLUDES ON)
+@@ -173,6 +181,7 @@ set(SPDLOG_SYSTEM_INCLUDES ON)
  add_subdirectory(spdlog)
  target_compile_options(spdlog PRIVATE -w)
 
@@ -746,7 +769,7 @@ index e90cd21..83978e4 100644
  # disasm - PowerPC disassembler (existing local library)
  add_subdirectory(disasm)
  # Suppress warnings in disasm
-@@ -408,6 +414,8 @@ if (REXGLUE_ENABLE_TRACY)
+@@ -408,6 +417,8 @@ if (REXGLUE_ENABLE_TRACY)
    )
  endif ()
 
