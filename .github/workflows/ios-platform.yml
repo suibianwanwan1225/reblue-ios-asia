@@ -15,14 +15,34 @@ on:
 permissions:
   contents: read
 jobs:
+  check-download:
+    if: inputs.input_sha256 == '' && inputs.asset_id != '' && github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - &fetch-asset
+        name: Fetch the selected draft asset with read-only access
+        if: inputs.asset_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+        run: |
+          [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
+          mkdir -p out/ios-private
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" \
+            -H 'Accept: application/octet-stream' >out/ios-private/inputs.gpg
+      - run: cmp tests/ios-link/build.sh out/ios-private/inputs.gpg
   iphoneos:
-    if: (inputs.input_sha256 == '' && inputs.asset_id == '') || (github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia' && github.run_attempt == 1)
+    if: (inputs.input_sha256 == '' && inputs.asset_id == '') || (inputs.input_sha256 != '' && inputs.asset_id != '' && github.actor == github.repository_owner && github.ref == 'refs/heads/dev/ios-asia' && github.run_attempt == 1)
     runs-on: macos-15
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - *checkout
+      - *fetch-asset
       - name: Select Xcode 26 for ReXGlue 0.15
         run: |
           for app in /Applications/Xcode_26*.app; do
@@ -31,20 +51,6 @@ jobs:
             fi
           done
           echo "DEVELOPER_DIR=${selected:?Xcode 26 required}" >> "$GITHUB_ENV"
-      - name: Fetch the selected draft asset with read-only access
-        if: inputs.asset_id != '' || inputs.input_sha256 != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ASSET_ID: ${{ inputs.asset_id }}
-          INPUT_SHA256: ${{ inputs.input_sha256 }}
-        run: |
-          [[ "$ASSET_ID" =~ ^[0-9]+$ ]]
-          mkdir -p out/ios-private
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" \
-            -H 'Accept: application/octet-stream' >out/ios-private/inputs.gpg
-          if [[ -z "$INPUT_SHA256" ]]; then
-            cmp tests/ios-link/build.sh out/ios-private/inputs.gpg
-          fi
       - name: Test host-side startup and packaging
         run: cmake -P tests/run.cmake
       - name: Get the application dependencies without desktop shader tools

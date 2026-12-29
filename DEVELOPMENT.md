@@ -129,7 +129,7 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 3. 任务结束后运行 `python tools/ios/cloud_build.py finish first-asia`，核对版本、清理对应草稿，并下载解密到 out/ios-private/first-asia。若任务中断，核对该目录的 job.json，及时清理残留草稿和临时密钥。
 4. 成功时运行 `python tools/ios/package_ipa.py out/ios-private/first-asia/program.zip D:/reblue/game out/ios-private/reblue-unsigned.ipa`，替换游戏目录为自己的实际路径。直接使用 Mac 生成的 ZIP，避免 Windows 解压重包丢失执行权限。合包时检查权限，追加数据超过普通 ZIP 偏移上限时使用 ZIP64。结果仍待签名，不要发布。
 
-权限预检：只上传公开的 `tests/ios-link/build.sh` 到一次性草稿，手动触发工作流并只填 asset_id，不填 input_sha256。只读下载后与检出文件逐字节比较，随后走占位检查。不需要生成口令或传输游戏内容。用完删除本次草稿。
+权限预检：只上传公开的 `tests/ios-link/build.sh` 到一次性草稿，手动触发工作流并只填 asset_id，不填 input_sha256。Linux 与 Mac 复用同一步骤，只读下载后在 Linux 与检出文件逐字节比较。无需等待 Mac、生成口令或传输游戏内容。用完删除本次草稿。
 
 ## 进度记录
 
