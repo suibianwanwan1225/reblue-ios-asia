@@ -166,8 +166,12 @@ class PreflightTest(unittest.TestCase):
                 self.assertFalse(output.exists())
         write(self.game / ".hidden/file", "skip")
         write(self.game / "reblue_install.marker", "skip")
-        package_ipa.package(source, self.game, output)
+        # Force the directory beyond the ZIP32 offset limit without writing 4 GiB.
+        with patch.object(zipfile, "ZIP64_LIMIT", source.stat().st_size + 64):
+            package_ipa.package(source, self.game, output)
+        self.assertIn(b"PK\x06\x06", output.read_bytes()[-128:])
         with zipfile.ZipFile(output) as ipa:
+            self.assertIsNone(ipa.testzip())
             self.assertEqual(ipa.getinfo(exe.filename).external_attr, exe.external_attr)
             self.assertEqual(ipa.read(prefix + "game/pack/!necessity.ipk"), self.necessity.read_bytes())
             self.assertEqual(len([n for n in ipa.namelist() if n.startswith(prefix + "game/")]), 4)
@@ -175,6 +179,10 @@ class PreflightTest(unittest.TestCase):
             package_ipa.package(source, self.game, output)
         with self.assertRaisesRegex(ValueError, "游戏数据"):
             package_ipa.package(output, self.game, self.root / "duplicate.ipa")
+        with zipfile.ZipFile(source) as app:
+            app.getinfo(exe.filename).external_attr = 0o100644 << 16
+            with self.assertRaisesRegex(ValueError, "可执行权限"):
+                package_ipa.check_program(app)
 
     def test_windows_configuration_failure_stops_build(self):
         assets = self.root / "assets/asia"

@@ -57,6 +57,10 @@ def check_program(archive):
     for name in required:
         if APP + name not in names or not archive.getinfo(APP + name).file_size:
             raise ValueError(f"程序包缺少 {name}")
+    exe = archive.getinfo(APP + "reblue")
+    mode = exe.external_attr >> 16
+    if exe.create_system != 3 or not stat.S_ISREG(mode) or not mode & stat.S_IXUSR:
+        raise ValueError("主程序缺少 Unix 可执行权限，请使用 Mac 原始程序包")
     info = plistlib.loads(archive.read(APP + "Info.plist"))
     if (info.get("CFBundleIdentifier") != "local.reblue.asia" or
             info.get("CFBundleExecutable") != "reblue" or
