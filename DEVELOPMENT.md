@@ -125,9 +125,11 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 默认的 Actions 不带输入，只跑公开检查。需要真实程序时，由个人仓库所有者在本地执行，要求 GitHub CLI、Python 3.9+、GnuPG 和已完成的 Windows 生成目录。每次使用新的目录名。下例用 first-asia。
 
 1. `python tools/ios/cloud_build.py prepare first-asia`：只在本地生成一次性口令和加密输入。整个 out/ios-private 目录均需保密。
-2. `python tools/ios/cloud_build.py start first-asia --repo OWNER/REPO`：确认分支与本机一致后，将密文放在未发布的 GitHub 草稿。通过两个临时 Actions Secrets 交接限时下载地址和口令，任务排队后移除。GitHub 托管的 Mac 会解密、编译；程序或编译失败日志在上传前加密，公开的密文工件保留一天。游戏目录、Apple 账号和签名文件不参与此步骤。
+2. `python tools/ios/cloud_build.py start first-asia --repo OWNER/REPO`：确认分支与本机一致后，将密文放在未发布的 GitHub 草稿。只传附件编号和密文摘要，由任务自带的只读令牌下载。口令经临时仓库密钥 REBLUE_BUILD_KEY 交接，任务排队后移除。GitHub 托管的 Mac 会解密、编译；程序或编译失败日志在上传前加密，公开的密文工件保留一天。游戏目录、Apple 账号和签名文件不参与此步骤。
 3. 任务结束后运行 `python tools/ios/cloud_build.py finish first-asia`，核对版本、清理对应草稿，并下载解密到 out/ios-private/first-asia。若任务中断，核对该目录的 job.json，及时清理残留草稿和临时密钥。
 4. 成功时运行 `python tools/ios/package_ipa.py out/ios-private/first-asia/program.zip D:/reblue/game out/ios-private/reblue-unsigned.ipa`，替换游戏目录为自己的实际路径。结果仍待签名，不要发布。
+
+权限预检：只上传公开的 `tests/ios-link/build.sh` 到一次性草稿，手动触发工作流并只填 asset_id，不填 input_sha256。只读下载后与检出文件逐字节比较，随后走占位检查。不需要生成口令或传输游戏内容。用完删除本次草稿。
 
 ## 进度记录
 
@@ -150,5 +152,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [634ff4f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) | 第 14 次检查通过。修正 Lua 后 Xcode 26.3 完成 10 项基础测试、9 项 SDK 主机测试及根工程 iPhoneOS arm64 链接。核对了 14 个 SDK 动态库、11 个模块入口、SDL_RunApp、手柄映射表、Info.plist、MoltenVK 和占位资源，无 shell API 导入 | 使用链接桩，未执行游戏、签名或在设备上启动 |
 | [56281e8](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52465088174) | 第 15 次检查通过。11 项基础测试、15 项 SDK 测试，iPhoneOS arm64 链接、系统日志设置文件和包内依赖检查通过 | 此版本使用旧的单次清理选项。启动自动清理另验，未上机 |
 | [6b8192f](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52467897614) | 第 16 次检查通过，12 项基础、15 项 SDK 测试及占位包链接。Windows 真实预检通过：110 个源文件、113 个头文件、142 个着色器编号、21 个 SPIR-V 头及 TW 启动资源 | 还未用真实输入构建 iPhone 程序 |
+| [819e5a7](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52525384010) | 第 17 次检查通过。Xcode 26.3 完成 14 项基础测试、15 项 SDK 测试和占位包链接。Windows 已对真实生成物做打包、解包及加密往返校验 | 仍需验证云端交接和实际程序编译 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

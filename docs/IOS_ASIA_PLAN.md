@@ -75,6 +75,7 @@ cmake --build out/build/win-asia --target reblue -j 6
 - [x] 在根 CMake 工程接入已测试的运行库，补齐应用使用的 rex::sdk、静态 rexxenos 和 SDK 构建函数。Linux 主机通过应用源码与临时链接桩的链接检查。
 - [x] [第 14 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52460242938) 使用 [无本体测试输入](../tests/ios-link/create_link_test_inputs.py) 完成根工程的 iPhoneOS arm64 链接，应用资源布局和内嵌依赖检查通过。占位包不能运行游戏。
 - [x] 系统设置有关闭、一般、详细三档日志。每次冷启动及游戏内重启自动清空上次的诊断日志。Linux 主机验证分片、关闭时清理、连续重启不回放和异常链接保护。使用说明见 [手机日志](../DEVELOPMENT.md#在手机上排查启动问题)。
+- [x] [第 17 次检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52525384010) 在共用构建脚本下通过 14 项基础测试、15 项 SDK 测试和占位包链接。合包功能仅用合成文件验证。
 - [ ] 使用匹配的主机生成源码、着色器缓存和 SPIR-V 头，在 macOS 用 Xcode 工具链构建 arm64 应用。检查 UIKit、MoltenVK、SDL 和运行库的架构、加载路径及签名。
 - [ ] 核对正式包签名权限、包内 game 数据布局、存档及日志位置。实测大包签名安装与磁盘占用；若权限不满足，记录差异并暂停上机。
 
