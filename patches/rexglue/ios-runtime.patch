@@ -528,6 +528,35 @@ index 28eda19..69dcfb2 100644
 
    return 0;
  }
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_crypt.cpp b/src/kernel/xboxkrnl/xboxkrnl_crypt.cpp
+index 9465b38..4c3d271 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_crypt.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_crypt.cpp
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cstring>
++#include <type_traits>
+ #include <vector>
+
+ #include <rex/logging/log_category.h>
+@@ -827,14 +828,14 @@ void ToHost(const XECRYPT_AES_STATE& title, EXCRYPT_AES_STATE& host) {
+ }
+
+ void ToHost(const AESSchedule& title, EXCRYPT_AES_SCHEDULE& host) {
+-  std::array<u32, std::size(title.words)> words;
++  std::array<u32, std::extent_v<decltype(title.words)>> words;
+   std::transform(std::begin(title.words), std::end(title.words), words.begin(),
+                  [](const be_u32& word) { return static_cast<u32>(word); });
+   std::memcpy(&host, words.data(), sizeof(host));
+ }
+
+ void ToGuest(const EXCRYPT_AES_SCHEDULE& host, AESSchedule& title) {
+-  std::array<u32, std::size(title.words)> words;
++  std::array<u32, std::extent_v<decltype(title.words)>> words;
+   std::memcpy(words.data(), &host, sizeof(host));
+   std::copy(words.begin(), words.end(), std::begin(title.words));
+ }
 diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
 index e90cd21..f4a2b41 100644
 --- a/thirdparty/CMakeLists.txt

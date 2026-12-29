@@ -79,6 +79,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [c92b3f6](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52422298869) | Xcode 链接 Plume Vulkan 后端，设备测试包内 MoltenVK 1.4.2 的架构、依赖名及 Info.plist 检查通过 | 没有在设备上初始化 Vulkan 或呈现画面 |
 | [329dbdb](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424020054) | Windows 和 Apple Silicon 各通过 9+3 项测试，Xcode 26.3 在 macOS 实际运行 iOS 协程后端 | iPhoneOS 首次链接 rexbase 缺 GetPerfSettings、CloseCSV 和 iconv；需保留 counter.cpp 并显式查找系统库 |
 | [226f9ca](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52424487984) | 上述缺失已修复。Xcode 26.3、macOS 12 项测试通过；iPhoneOS arm64 测试包成功链接并嵌入 @rpath/librexbase.dylib 0.15.0，SDL、MoltenVK 和加载路径验证通过 | 未链接游戏内核，未在 iPhone 上加载、出画面或接收手柄输入 |
-| 内核接入 | Linux x86_64、Clang 20.1.8、libc++ 20，9 项基础测试和 6 项 SDK 测试通过，使用 4 KiB 主机页 | Apple Silicon 16 KiB 映射、iPhoneOS 内核链接及真机未验证 |
+| [194430c](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52436491171) | Linux x86_64、Clang 20.1.8、libc++ 20，9 项基础测试和 6 项 SDK 测试通过，使用 4 KiB 主机页 | Xcode 26.3 在主机端编译 xboxkrnl_crypt.cpp 时拒绝将引用参数上的 std::size 用作数组长度。已改用成员类型的 std::extent_v，待在苹果环境复测 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
