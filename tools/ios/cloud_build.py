@@ -9,6 +9,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 from check_build_inputs import ROOT
@@ -42,6 +43,21 @@ def prepare(work):
         f.write(secrets.token_hex(32).encode("ascii"))
     crypt(work, "inputs.zip", "inputs.gpg")
     print(f"已在本机加密 {work.name}/inputs.gpg，未连接 GitHub。")
+
+
+def wait_for_handoff(job, timeout=90):
+    # Dispatch can return before GitHub has propagated the secret to the run.
+    deadline = time.monotonic() + timeout
+    route = f"repos/{job['repo']}/actions/runs/{job['run']}"
+    while time.monotonic() < deadline:
+        jobs = json.loads(gh("api", route + "/jobs"))["jobs"]
+        for task in jobs:
+            if task["name"] == "draft" and task["status"] == "completed":
+                if task["conclusion"] != "success":
+                    raise ValueError("附件授权失败，请用 finish 清理本次草稿")
+                return
+        time.sleep(3)
+    raise ValueError("等待授权超时，临时口令将移除。请在任务结束后运行 finish")
 
 
 def start(work, repo, probe=False):
@@ -85,13 +101,15 @@ def start(work, repo, probe=False):
             raise ValueError("临时附件核对失败")
         gh("secret", "set", "REBLUE_BUILD_KEY", "-R", repo, data=key)
         added = True
+        if gh("api", base + "/actions/secrets/REBLUE_BUILD_KEY", "--jq", ".name") != "REBLUE_BUILD_KEY":
+            raise ValueError("GitHub 尚未就绪，请检查临时密钥")
         url = gh("workflow", "run", "ios-platform.yml", "--ref", BRANCH, "-R", repo,
                  "-f", "input_sha256=" + digest, "-f", f"asset_id={assets[0]['id']}")
-        print(url)
+        print(url, flush=True)
         job["run"] = int(url.rsplit("/", 1)[-1])
         record.write_text(json.dumps(job))
+        wait_for_handoff(job)
     finally:
-        # GitHub snapshots repository secrets when a run is queued.
         try:
             if added:
                 gh("secret", "delete", "REBLUE_BUILD_KEY", "-R", repo)

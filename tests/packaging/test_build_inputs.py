@@ -194,7 +194,7 @@ class PreflightTest(unittest.TestCase):
              patch.object(subprocess, "check_output", side_effect=["revision", b"public fixture"]), \
              patch.object(cloud_build.secrets, "token_hex", side_effect=["1" * 64, "1" * 20]):
             api.side_effect = ["revision", "test", "UNRELATED", draft, "",
-                               '[{"name":"build.sh","id":23}]', "",
+                               '[{"name":"build.sh","id":23}]', "", "REBLUE_BUILD_KEY",
                                subprocess.CalledProcessError(1, "dispatch"), "", draft, ""]
             with self.assertRaises(subprocess.CalledProcessError):
                 cloud_build.start(work, repo, probe=True)
@@ -202,6 +202,16 @@ class PreflightTest(unittest.TestCase):
             self.assertEqual(api.call_args_list[-3].args,
                              ("secret", "delete", "REBLUE_BUILD_KEY", "-R", repo))
             self.assertEqual(api.call_args.args, ("api", "-X", "DELETE", "repos/test/project/releases/17"))
+
+    def test_handoff_waits_for_secret_consumer(self):
+        with patch.object(cloud_build, "gh") as api, patch.object(cloud_build.time, "sleep"):
+            api.side_effect = ['{"jobs":[]}', '{"jobs":[{"name":"draft","status":"queued"}]}',
+                               '{"jobs":[{"name":"draft","status":"completed","conclusion":"success"}]}',
+                               '{"jobs":[{"name":"draft","status":"completed","conclusion":"failure"}]}']
+            job = {"repo": "test/project", "run": 42}
+            cloud_build.wait_for_handoff(job)
+            with self.assertRaisesRegex(ValueError, "授权失败"):
+                cloud_build.wait_for_handoff(job)
 
     def test_windows_configuration_failure_stops_build(self):
         assets = self.root / "assets/asia"
