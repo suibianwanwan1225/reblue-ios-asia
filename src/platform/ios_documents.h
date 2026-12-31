@@ -10,6 +10,7 @@ namespace bd::platform::ios {
 // Resolve on each launch: the container path can change after an app update.
 std::filesystem::path DocumentsDirectory();
 std::filesystem::path BundleDirectory();
+std::filesystem::path TemporaryDirectory();
 void ExcludeGameDataFromBackup(const std::filesystem::path &documents);
 
 // Kept independent of Foundation so the same checks run on a desktop staging

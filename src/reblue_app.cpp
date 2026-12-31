@@ -58,6 +58,7 @@
 #ifdef REBLUE_PLATFORM_IOS
 #include "platform/ios_diagnostics.h"
 #include "platform/ios_documents.h"
+#include "platform/ios_settings.h"
 #include "platform/ios_window.h"
 #endif
 #include "platform/platform.h"
@@ -307,6 +308,9 @@ rex::Result<void> ReblueApp::OnConfigure(rex::SettingsRegistry &settings) {
     REXBD_WARN("{}", log.error().message);
   if (!storageError.empty())
     return rex::Err<void>(rex::ErrorCategory::kConfig, storageError);
+  if (!bd::platform::ios::ConfigureSettingsLocks(
+          bd::platform::ios::TemporaryDirectory()))
+    REXBD_WARN("iOS settings lock directory unavailable; changes may not persist");
   bd::platform::ios::ExcludeGameDataFromBackup(documents);
   title("app.root", documents.string());
   title("bd.language", "tw");

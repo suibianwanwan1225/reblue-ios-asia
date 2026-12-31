@@ -34,6 +34,13 @@ std::filesystem::path DocumentsDirectory() {
   }
 }
 
+std::filesystem::path TemporaryDirectory() {
+  @autoreleasepool {
+    const char *path = [NSFileManager defaultManager].temporaryDirectory.fileSystemRepresentation;
+    return path ? std::filesystem::path(path) : std::filesystem::path{};
+  }
+}
+
 void ExcludeGameDataFromBackup(const std::filesystem::path &documents) {
   @autoreleasepool {
     for (const char *dir : {"game", "cache", "logs"}) {

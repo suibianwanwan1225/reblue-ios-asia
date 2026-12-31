@@ -108,9 +108,15 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 **加载圈裁切。** 从手机宽屏切到 1920×1080 后，左下角加载圈只剩右半边。动画会保留上次写入的坐标；原逻辑在 16:9 时跳过写入，遗留宽屏的横向偏移。[定位逻辑](src/engine/hud/loading_wheel.h)现在每次显示都从原始位置 (80, 580) 计算，偏移归零时也重写两个轴。用例 `hud.loading_wheel_resize` 在原逻辑下复现失败，修正后通过。真机复测时在同一次启动里先看自动宽屏加载，再切 1080p 触发下一次加载。
 
+## iOS 画面设置保存
+
+「儲存設定」会立即调用 `SettingsRegistry::Save`，但旧版真机日志报告无法在系统 `/tmp` 建立配置锁。SDK 获取锁最多尝试 100 次、每次间隔 20 ms，失败后还未写入文件。[启动时](src/reblue_app.cpp)用 Foundation 解析本次沙盒的临时目录，通过[进程内的 XDG_RUNTIME_DIR](src/platform/ios_settings.h)供 SDK 放置锁文件。配置仍写入 `Documents/profiles/default/reblue.toml`，不依赖临时文件在下次启动时存在。
+
+[SDK 保存测试](tests/rex-platform/ios_settings.cpp)在独立目录写入 1920×1080 与 60 帧上限，核对锁文件，重置两个选项并更换临时目录，退出前从配置文件读回。真机测试需选择「儲存設定」并确认保留画面后直接结束应用，再冷启动检查。只按「套用」是预览，不能代替显式保存。
+
 ## 下一步，按顺序
 
-1. 验证设置能否跨冷启动保留，定位配置锁路径。若再次退回桌面，先[保留同次启动日志](#在手机上排查启动问题)和系统诊断，再重开。对照包为 `out/ios-private/reblue-ios-pcf-1f2500c-unsigned.ipa`，留作画面回归基线。
+1. 在含加载圈和配置锁修正的新包中验证切换比例及跨冷启动保存。此前的 `out/ios-private/reblue-ios-pcf-1f2500c-unsigned.ipa` 仅用于画面对照，不含这两项修正。若再次退回桌面，先[保留同次启动日志](#在手机上排查启动问题)和系统诊断，再重开。
 2. 若需重建，可按下方[无 Mac 构建步骤](#无-mac-时的手动构建)操作。有 Mac 时在 Windows 运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip`，将输入包移至干净 Mac 工作区相同路径，再执行 `bash tools/ios/build.sh program`。程序编译和游戏数据合包分开，正式包在签名前就要包含 game。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
