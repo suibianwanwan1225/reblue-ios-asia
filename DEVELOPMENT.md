@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Intel Mac 编译的真实程序经 Windows 合包和 iLoader 签名后，完整版 re:Blue 1.6.0 已装到 iPhone，重启后确认开发者模式已开启。首次点图标收到系统的「不受信任的开发者」提示，尚未确认游戏画面。默认的苹果检查用占位入口，不能启动游戏。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 完整版 re:Blue 1.6.0 已在 iPhone 上运行。日志确认繁中主菜单状态，另一次启动的录屏确认进入了 3D 场景。当前优先解决[人物灰白、场景半透明](#ios-场景颜色与透明度异常)，单独追查退回桌面。两次冷启动、文字和实体手柄操作仍需按[开发计划](docs/IOS_ASIA_PLAN.md)验收。不做触屏方案。默认的苹果检查用占位入口，不能启动游戏。
 
 ## 开发顺序和文件入口
 
@@ -80,9 +80,23 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 - 在「文件 → 我的 iPhone / 我的 iPad → re:Blue → logs」中把需要保留的文件复制到别处。`reblue.log` 为当前文件，`reblue.1.log` 为上一片，最旧为 `reblue.7.log`。常规日志每片最多 4 MiB、共 8 片，写满自动轮换，单条超过 64 KiB 会截断。崩溃信号的紧急写入可能略超限。日志只保存在本地，分享前检查个人路径等信息。
 - 自动清理只处理上述八个文件名。目录不可用或发现异常链接时跳过清理并停用本次文件日志，避免误删存档和其他文件。游戏内重启时先关闭旧文件并清空回放缓存，完整退出后重开才会重新读取系统日志级别。手机设置界面和文件导出待实测。
 
+## iOS 场景颜色与透明度异常
+
+实机 1.6.0 / MoltenVK 1.4.2：开场区域人物灰白，建筑和栅栏能透出背景，地面出现大片斑纹。与[同版本的 macOS 复现](https://github.com/zolaware/reblue/issues/175#issuecomment-7771119323)相符。XenosRecomp 的普通颜色采样和阴影比较共用同一组 2D 贴图。旧 SPIRV-Cross 看到比较指令就把整组译成 `depth2d`，普通采样只返回一个值，转成四通道时连透明度也被覆盖。运行日志虽显示手动 PCF，但运行时选择分支不会移除已经编入 SPIR-V 的比较指令。
+
+离线复现：核对签名程序内的压缩缓存与真实构建输入一致，按 [guest_shaders.cpp](src/gpu/shaders/guest_shaders.cpp) 的 Zstd 和 SMOL-V 路径解码全部 142 个模块。用 SPIRV-Cross 的 iOS MSL 3.1、二级参数缓冲区和 65536 个 2D 槽位翻译 86 个片元着色器，检查同时做普通采样的数组类型。
+
+| 对照 | 含深度比较指令的模块 | 普通采样误用深度数组 |
+| --- | ---: | ---: |
+| 原缓存 + [MoltenVK 1.4.2 固定版本](https://github.com/KhronosGroup/MoltenVK/blob/v1.4.2/ExternalRevisions/SPIRV-Cross_repo_revision) 6c09849 | 14 | 14 |
+| 原缓存 + [SPIRV-Cross 修复](https://github.com/KhronosGroup/SPIRV-Cross/commit/d6b093e02cdc5eeaafff6592a6365b317a9dd74b) | 14 | 0 |
+| 临时生成仅保留四点手动阴影的 SPIR-V + 6c09849 | 0 | 0 |
+
+最后一组只在临时头文件的 `shadowCmp2D` 中排除 `SampleCmpLevelZero` 分支，再用原 XenosRecomp 重编。受影响的 14 个片元程序包括 toon、normal、fur 和 glass，保留了手动读取；其余 72 个片元程序的 MSL 输出逐字一致。此为翻译阶段的诊断，未替换生产缓存或实机程序。复测时对比同一开场区域的人物、栅栏和地表，并检查阴影是否保留。
+
 ## 下一步，按顺序
 
-1. 已安装的开发签名应用若提示「不受信任的开发者」，由机主在「设置 → 通用 → VPN 与设备管理」核对签名账号和应用后确认信任。首次启动先记录画面并[保留日志](#在手机上排查启动问题)，再考虑重启。无需为此重复安装。重装前参考[安装前检查](#windows-安装前检查)，完整 IPA 只在本机使用。
+1. 优先给 iOS 单独生成手动阴影缓存，避免改动桌面后端。重新打包时确认没有复用旧缓存。另一次启动在主菜单后收到退出通知，退出阶段还出现配置锁无法写入系统 /tmp 的警告；目前没有证据把二者归因于贴图误译。异常后先[保留日志](#在手机上排查启动问题)，再重开。
 2. 若需重建，可按下方[无 Mac 构建步骤](#无-mac-时的手动构建)操作。有 Mac 时在 Windows 运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip`，将输入包移至干净 Mac 工作区相同路径，再执行 `bash tools/ios/build.sh program`。程序编译和游戏数据合包分开，正式包在签名前就要包含 game。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
@@ -143,6 +157,8 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 
 ## Windows 安装前检查
 
+若提示「不受信任的开发者」，由机主在「设置 → 通用 → VPN 与设备管理」核对签名账号和应用后确认信任，无需为此重复安装。完整 IPA 只在本机使用。
+
 手机需要比包体更多的可用空间。首次安装已将签名应用传到 PublicStaging，iOS 在复制到 PromiseStaging 时返回 `NSPOSIXErrorDomain Code=28`。iLoader 最外层的 `IXUserPresentableErrorDomain Code=11` 本身不能确定原因，先看 More Details 的底层错误。对本次约 11.52 GiB 的签名应用，建议按两份应用加系统余量准备空间，具体峰值以设备为准。重试前检查设备可用空间、是否有残留的本应用暂存副本和已安装版本。
 
 如果本机保留了 iLoader 签好的应用，先核对描述文件有效期、绑定设备、应用标识和 CodeResources 的文件摘要。都匹配时可复用该签名。上传结束不代表安装完成，还要等设备安装服务返回成功并查到正式应用。开发者模式影响开发签名应用的启动，按 [Apple 说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) 在手机上开启，避免在传输期间重启。
@@ -178,5 +194,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [0a0b1a0](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52536494078) | macos-15-intel 排队约 5 分钟，执行 15 分 28 秒。Xcode 26.3 完成 14 项基础测试、占位程序 iPhoneOS arm64 链接、运行库检查和 MoltenVK 验证 | 未运行 Apple Silicon 专用的 15 项 SDK 主机测试。占位入口不能用于真机验收 |
 | [eaa6b4b](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52541057098) | 真实输入 246 项，Intel Mac 正式构建步骤耗时 27 分 07 秒。加密回传后，Windows 合入 6049 个文件，共 12,306,366,005 字节。最终 IPA 12,327,820,060 字节，核对完整清单、文件大小、逐项 CRC、ZIP64、zh-Hant、主程序及 16 个库的 iPhoneOS arm64 标识。临时草稿和密钥已清理 | 本机 iLoader 2.4.8 解压并生成了签名，CodeResources 包含 6049 个游戏文件。7 天描述文件未列出两项内存权限。安装启动、内存预算、Metal 画面、菜单文字和实体手柄待验 |
 | 2026-12-31 真机安装（程序 eaa6b4b） | 清理空间后复用有效签名，核对 CodeResources 中 6070 项摘要。经 USB 传输 6073 个文件，InstallationProxy 返回 100% 和 Complete。查询确认 re:Blue 1.6.0 已注册为用户应用，PublicStaging 中的临时副本已释放，安装前后可用空间相差约 11.6 GiB | 开发者模式已开启。系统首次拦截启动并要求信任签名账号。需单独确认进程启动、内存、画面和手柄 |
+| 2026-12-31 真机启动（程序 eaa6b4b） | 信任后确认内置 Asia、TW、虚拟内存映射、存档挂载及 Vulkan 初始化。首条日志后 2.02 秒提交首帧、7.02 秒进入 TW 主菜单状态。重开后录屏显示 3D 场景，离线复现 14 个着色器的贴图类型错误 | 日志时间不等于点图标到实际显示的时间。退回桌面的原因、修正后的真机画面、内存峰值、设置保存和手柄验收待查 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
