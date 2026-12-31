@@ -12,6 +12,7 @@
 #include "engine/d2anime/d2anime_task.h"
 #include "engine/game/loader.h"
 #include "engine/graphics/free_dfs_task.h"
+#include "engine/hud/loading_wheel.h"
 #include "gpu/gpu.h"
 
 #include <cstddef>
@@ -106,11 +107,6 @@ void CropAxis(const OutlineAxis &a, float limit, double &pos, double &uv) {
   pos = cropped;
 }
 
-// The wheel's authored corner, from bd_system/loader/Nowloading.csv. Written
-// back absolute every frame, so a repeat is not a drift.
-constexpr double kNowLoadingX = 80.0;
-constexpr double kNowLoadingY = 580.0;
-
 } // namespace
 
 // The field compass in the canvas' bottom-right corner: needle and target arm
@@ -194,16 +190,12 @@ REX_MIDASM_AT(bdPartyPanelBaseAnchorHook, kbdPartyPanelBaseAnchorHook, after,
 // The now-loading wheel belongs in the screen's bottom-left corner, not the
 // canvas'.
 REX_MIDASM_HOOK(bdNowLoadingAnchorHook, (u32 loader)) {
-  const float over_x = bd::gpu::Output::DesignOverscanX();
-  const float over_y = bd::gpu::Output::DesignOverscanY();
-  if (over_x == 0.0f && over_y == 0.0f)
-    return;
   bd::engine::AnimeData bag =
       bd::engine::Loader(loader).NowLoadingAnime().AnimeData();
   if (!bag)
     return;
-  bag.SetFloat("pos.x", kNowLoadingX - over_x);
-  bag.SetFloat("pos.y", kNowLoadingY + over_y);
+  bd::engine::AnchorLoadingWheel(bag, bd::gpu::Output::DesignOverscanX(),
+                                 bd::gpu::Output::DesignOverscanY());
 }
 REX_MIDASM_AT(bdNowLoadingAnchorHook, kbdNowLoadingAnchorHook, before, r31);
 

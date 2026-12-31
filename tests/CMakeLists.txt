@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.25)
 project(reblue_tests LANGUAGES CXX)
 enable_testing()
 
+add_executable(loading_wheel unit/loading_wheel.cpp)
+target_compile_features(loading_wheel PRIVATE cxx_std_20)
+target_include_directories(loading_wheel PRIVATE ../src support)
+add_test(NAME hud.loading_wheel_resize COMMAND loading_wheel)
+
 add_executable(ios_storage unit/ios_storage.cpp)
 target_compile_features(ios_storage PRIVATE cxx_std_20)
 target_include_directories(ios_storage PRIVATE ../src)
