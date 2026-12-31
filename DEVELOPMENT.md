@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。真实程序在 Intel Mac 上编译通过，Windows 已生成并验证 11.48 GiB 的完整未签名 IPA，iLoader 已解压并生成签名。下一步是验证安装和首次冷启动。默认的苹果检查用占位入口，不能启动游戏。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
+**接手先看这里。** 目标是 iPhone 安装后直接打开繁中主菜单，不需要桌面安装器或手动导入。操作以实体手柄为主，不做触屏方案。Windows 已进菜单。Intel Mac 编译的真实程序经 Windows 合包和 iLoader 签名后，完整版 re:Blue 1.6.0 已装到 iPhone，重启后确认开发者模式已开启。首次点图标收到系统的「不受信任的开发者」提示，尚未确认游戏画面。默认的苹果检查用占位入口，不能启动游戏。详细验收见 [开发计划](docs/IOS_ASIA_PLAN.md)。
 
 ## 开发顺序和文件入口
 
@@ -82,7 +82,7 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 ## 下一步，按顺序
 
-1. 已有 `out/ios-private/reblue-unsigned.ipa` 时先按[安装前检查](#windows-安装前检查)安排解压空间，核对正式签名及内存权限，安装并记录第一轮启动日志。IPA 只在本机使用，不提交或发布。
+1. 已安装的开发签名应用若提示「不受信任的开发者」，由机主在「设置 → 通用 → VPN 与设备管理」核对签名账号和应用后确认信任。首次启动先记录画面并[保留日志](#在手机上排查启动问题)，再考虑重启。无需为此重复安装。重装前参考[安装前检查](#windows-安装前检查)，完整 IPA 只在本机使用。
 2. 若需重建，可按下方[无 Mac 构建步骤](#无-mac-时的手动构建)操作。有 Mac 时在 Windows 运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip`，将输入包移至干净 Mac 工作区相同路径，再执行 `bash tools/ios/build.sh program`。程序编译和游戏数据合包分开，正式包在签名前就要包含 game。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
@@ -143,6 +143,10 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 
 ## Windows 安装前检查
 
+手机需要比包体更多的可用空间。首次安装已将签名应用传到 PublicStaging，iOS 在复制到 PromiseStaging 时返回 `NSPOSIXErrorDomain Code=28`。iLoader 最外层的 `IXUserPresentableErrorDomain Code=11` 本身不能确定原因，先看 More Details 的底层错误。对本次约 11.52 GiB 的签名应用，建议按两份应用加系统余量准备空间，具体峰值以设备为准。重试前检查设备可用空间、是否有残留的本应用暂存副本和已安装版本。
+
+如果本机保留了 iLoader 签好的应用，先核对描述文件有效期、绑定设备、应用标识和 CodeResources 的文件摘要。都匹配时可复用该签名。上传结束不代表安装完成，还要等设备安装服务返回成功并查到正式应用。开发者模式影响开发签名应用的启动，按 [Apple 说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) 在手机上开启，避免在传输期间重启。
+
 全量 IPA 超过 4 GiB，签名工具需要能读 ZIP64。根据 [iLoader 2.4.8 的依赖版本](https://github.com/nab138/iloader/blob/v2.4.8/src-tauri/Cargo.lock)，[isideload 1.0.2](https://docs.rs/crate/isideload/1.0.2/source/src/sideload/application.rs) 会将应用解压到系统临时目录，再从本机目录签名和传输。除了 IPA 本身，还应至少留出一份解压空间及签名余量。系统盘紧张时，先退出已有 iLoader，在同一个 PowerShell 窗口把该进程的 TMP 和 TEMP 指向空间充足的本机目录，再启动 iLoader。不需要修改全局环境变量。
 
 按[签名逻辑](https://docs.rs/crate/isideload/1.0.2/source/src/sideload/entitlements.rs)，最终权限取决于 Apple 签发的描述文件。检查 `com.apple.developer.kernel.extended-virtual-addressing` 和 `com.apple.developer.kernel.increased-memory-limit` 时，以本次正式应用的签名结果为准。独立探针只写了 64 KiB 的共享页，不能证明实际游戏的内存预算。切勿把签名材料或设备信息传到公开仓库。
@@ -173,5 +177,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [6a6f900](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52533219525/job/162531894450) | 手动发起真实构建成功。隔离授权通过，临时密钥已删除。GitHub 报告 macOS arm64 容量不足，排队 15 分钟后分配失败 | 设备任务执行 0 步，无程序或编译日志。改用标准 Intel Mac 验证交叉编译 |
 | [0a0b1a0](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52536494078) | macos-15-intel 排队约 5 分钟，执行 15 分 28 秒。Xcode 26.3 完成 14 项基础测试、占位程序 iPhoneOS arm64 链接、运行库检查和 MoltenVK 验证 | 未运行 Apple Silicon 专用的 15 项 SDK 主机测试。占位入口不能用于真机验收 |
 | [eaa6b4b](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52541057098) | 真实输入 246 项，Intel Mac 正式构建步骤耗时 27 分 07 秒。加密回传后，Windows 合入 6049 个文件，共 12,306,366,005 字节。最终 IPA 12,327,820,060 字节，核对完整清单、文件大小、逐项 CRC、ZIP64、zh-Hant、主程序及 16 个库的 iPhoneOS arm64 标识。临时草稿和密钥已清理 | 本机 iLoader 2.4.8 解压并生成了签名，CodeResources 包含 6049 个游戏文件。7 天描述文件未列出两项内存权限。安装启动、内存预算、Metal 画面、菜单文字和实体手柄待验 |
+| 2026-12-31 真机安装（程序 eaa6b4b） | 清理空间后复用有效签名，核对 CodeResources 中 6070 项摘要。经 USB 传输 6073 个文件，InstallationProxy 返回 100% 和 Complete。查询确认 re:Blue 1.6.0 已注册为用户应用，PublicStaging 中的临时副本已释放，安装前后可用空间相差约 11.6 GiB | 开发者模式已开启。系统首次拦截启动并要求信任签名账号。需单独确认进程启动、内存、画面和手柄 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
