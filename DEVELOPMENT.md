@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 完整版 re:Blue 1.6.0 已在 iPhone 上运行。日志确认繁中主菜单状态，录屏确认进入了 3D 场景。针对[人物灰白、场景半透明](#ios-场景颜色与透明度异常)的修正已进入 iOS 构建流程，用户在真机复测开场后确认画面恢复正常。下一步排查设置保存和退回桌面，再按[开发计划](docs/IOS_ASIA_PLAN.md)验收冷启动、文字和实体手柄操作。不做触屏方案。默认的苹果检查用占位入口，不能启动游戏。
+**接手先看这里。** 完整版 re:Blue 1.6.0 已在 iPhone 上运行。日志确认繁中主菜单状态，录屏确认进入了 3D 场景。针对[人物灰白、场景半透明](#ios-场景颜色与透明度异常)的修正已进入 iOS 构建流程，用户在真机复测开场后确认画面恢复正常。加载圈和[画面设置保存](#ios-画面设置保存)已通过主机回归，下一步用新包在 iPhone 上复测，再按[开发计划](docs/IOS_ASIA_PLAN.md)排查退回桌面、验收冷启动和实体手柄。不做触屏方案。默认的苹果检查用占位入口，不能启动游戏。
 
 ## 开发顺序和文件入口
 
@@ -16,7 +16,7 @@
 | 家里 Windows 用哪个脚本 | [生成和预检](tools/ios/prepare_windows_inputs.py) 调用 CMake，[只读检查](tools/ios/check_build_inputs.py) 可单独使用 |
 | 没有本体能测什么 | [基础检查](tests/run.cmake)、[生成链接测试输入](tests/ios-link/create_link_test_inputs.py)、[苹果构建与检查](tests/ios-link/build.sh)。测试包不能运行游戏 |
 
-**云端 Mac 选择。** 两个标准机型都交叉编译 iPhoneOS arm64，用 lipo 和 vtool 检查程序及动态库。默认 macos-15-intel，避免 Apple Silicon 机位不足时一直排队。公开检查选择 macos-15 时还在主机运行 15 项 Apple Silicon 专用 SDK 测试。Intel 上只运行基础测试和设备目标链接检查，不把未执行的 SDK 测试算作通过。
+**云端 Mac 选择。** 两个标准机型都交叉编译 iPhoneOS arm64，用 lipo 和 vtool 检查程序及动态库。默认 macos-15-intel，避免 Apple Silicon 机位不足时一直排队。要验证配置保存，公开检查须选择 macos-15（Apple Silicon），它会额外运行包含 `ios.settings.persist` 的 SDK 测试。Intel 上只运行基础测试和设备目标链接检查。
 
 ## 换电脑
 
@@ -219,5 +219,6 @@ iOS 构建需要同一源码版本下的 out/asia/generated、主机生成的 `s
 | 2026-12-31 本机画面对照包 | 新旧 246 个输入仅缓存不同。对 eaa6b4b 的未签名程序副本只更新 SPIR-V 数据、索引与两项长度。读回 8 个缓存符号并核对，指令段和其余 25 个程序包条目相同。合入 6049 个游戏文件，12,327,743,240 字节，ZIP64、权限和全包 CRC 通过 | 仅供同场景对照。正式重建须使用新输入走上方完整构建流程 |
 | 2026-12-31 对照包签名和传输 | 签名后的主程序含一份新缓存、不含原缓存。CodeResources 中 6070 个 SHA-256 摘要全部核对通过；与原签名清单相比，只有 16 个库和描述文件的摘要变化。USB 读回手机暂存的主程序和签名清单，均与签名副本逐字节一致 | 使用相同应用标识和签名团队覆盖安装。最后阶段 USB 服务未能列出设备，未取得安装完成回执 |
 | 2026-12-31 开场画面复测 | 用户反馈 iPhone 上的开场画面已恢复正常。保留 1f2500c 的 iOS 专用着色器生成规则 | 本次为用户目视反馈。未独立核对安装后的程序目录，未逐项验收阴影、内存峰值或长时间运行稳定性 |
+| fd1324e、982ed34 [Apple Silicon](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52961589883) / [Intel Mac](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52962899050) | Windows 和两台 Mac 各通过 15 项基础测试，含 `hud.loading_wheel_resize`。Apple Silicon 另通过 16 项 SDK 测试，含 `ios.settings.persist`。两台 Mac 均用 Xcode 26.3 通过 iPhoneOS arm64 占位链接检查 | SDK 测试在同一进程内清除运行值、更换临时目录后从磁盘读回设置。仍需在新包上检查加载圈和冷启动后的设置 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
