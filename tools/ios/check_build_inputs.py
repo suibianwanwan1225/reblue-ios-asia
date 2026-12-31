@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CODE = ROOT / "out/asia/generated"
 HLSL = Path("src/gpu/shaders/hlsl")
+IOS_CACHE = "shader_cache_ios.cpp"
 
 
 def require_file(path):
@@ -142,7 +143,11 @@ def check_code(code):
 
 
 def check_shaders(inputs):
-    cache = require_file(inputs / "shader_cache.cpp")
+    # Desktop SPIR-V has the same shader IDs, but aliases the color heap
+    # with a depth comparison on MoltenVK. Never fall back to the old name.
+    if not (inputs / IOS_CACHE).is_file() and (inputs / "shader_cache.cpp").is_file():
+        raise ValueError("不能使用桌面着色器缓存，请重新构建 reblue_ios_inputs")
+    cache = require_file(inputs / IOS_CACHE)
     with cache.open("rb") as stream:
         table = stream.read(65536)
         stream.seek(max(0, cache.stat().st_size - 1024))
@@ -155,13 +160,13 @@ def check_shaders(inputs):
     entries = re.findall(rb"^\s*\{ 0x([0-9a-fA-F]+), \d+, \d+, (\d+), (\d+),", table, re.M)
     ids = {int(entry[0], 16) for entry in entries}
     if len(ids) != int(count[1]) or len(ids) != len(entries):
-        raise ValueError("shader_cache.cpp 的编号数量与缓存声明不一致")
+        raise ValueError(f"{IOS_CACHE} 的编号数量与缓存声明不一致")
     if any(not int(n) or int(start) + int(n) > int(size[1]) for _, start, n in entries):
-        raise ValueError("shader_cache.cpp 包含空的或越界的 SPIR-V 条目")
+        raise ValueError(f"{IOS_CACHE} 包含空的或越界的 SPIR-V 条目")
     with (ROOT / "tools/shader_cache/shader_hashes.csv").open(encoding="utf-8") as data:
         required = {int(row["hash"], 16) for row in csv.DictReader(data)}
     if not required or not required.issubset(ids):
-        raise ValueError(f"shader_cache.cpp 缺少 {len(required - ids)} 个亚洲版着色器编号")
+        raise ValueError(f"{IOS_CACHE} 缺少 {len(required - ids)} 个亚洲版着色器编号")
     shaders = sorted((ROOT / HLSL).glob("*.hlsl"))
     if not shaders:
         raise ValueError("找不到项目的 HLSL 源码，请检查仓库是否完整")
@@ -172,7 +177,7 @@ def check_shaders(inputs):
         if b"REBLUE_LINK_TEST" in content or symbol not in content or b"};" not in content:
             raise ValueError(f"{header.name} 是链接测试占位文件或缺少完整的 SPIR-V 数组")
     print(f"已检查 {len(required)} 个着色器编号和 {len(shaders)} 个 SPIR-V 头文件。")
-    return ["shader_cache.cpp", *((HLSL / (s.name + ".spirv.h")).as_posix() for s in shaders)]
+    return [IOS_CACHE, *((HLSL / (s.name + ".spirv.h")).as_posix() for s in shaders)]
 
 
 def main():

@@ -68,7 +68,7 @@ class PreflightTest(unittest.TestCase):
               "".join("    ${CMAKE_CURRENT_LIST_DIR}/" + path + "\r\n" for path in sources) +
               ')\r\nset(GENERATED_PREFIX "reblue")\r\n')
         write(self.code / "rex_variants.h", "#define REX_VARIANT_COUNT 1\n#define REX_VARIANTS(X) X(asia)\n")
-        self.cache = self.shaders / "shader_cache.cpp"
+        self.cache = self.shaders / "shader_cache_ios.cpp"
         with (ROOT / "tools/shader_cache/shader_hashes.csv").open(encoding="utf-8") as src:
             self.ids = sorted({int(row["hash"], 16) for row in csv.DictReader(src)})
         self.make_cache(self.ids)
@@ -125,15 +125,24 @@ class PreflightTest(unittest.TestCase):
     def test_compiler_transfer_is_allowlisted(self):
         write(self.code / "asia/codegen.stamp", "local")
         write(self.shaders / "private.p12", "local")
+        write(self.shaders / "shader_cache.cpp", "desktop only")
         source, dest = self.root / "inputs.zip", self.root / "staged"
         build_inputs.pack(source, self.code, self.shaders)
         build_inputs.unpack(source, dest)
         self.assertEqual(self.manifest.read_bytes(), (dest / "code/sources.cmake").read_bytes())
-        self.assertEqual(self.cache.read_bytes(), (dest / "shaders/shader_cache.cpp").read_bytes())
+        self.assertEqual(self.cache.read_bytes(), (dest / "shaders/shader_cache_ios.cpp").read_bytes())
+        self.assertFalse((dest / "shaders/shader_cache.cpp").exists())
         self.assertFalse((dest / "code/asia/codegen.stamp").exists())
         self.assertFalse((dest / "shaders/private.p12").exists())
         with self.assertRaisesRegex(ValueError, "已存在"):
             build_inputs.unpack(source, dest)
+
+    def test_desktop_shader_cache_is_not_an_ios_fallback(self):
+        self.cache.rename(self.shaders / "shader_cache.cpp")
+        output = self.root / "inputs.zip"
+        with self.assertRaisesRegex(ValueError, "reblue_ios_inputs"):
+            build_inputs.pack(output, self.code, self.shaders)
+        self.assertFalse(output.exists())
 
     def test_transfer_rejects_unexpected_entries(self):
         for i, extra in enumerate(("code/../../outside", "shaders/private.p12", "game/default.xex")):

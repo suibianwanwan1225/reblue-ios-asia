@@ -56,7 +56,7 @@ write("code/reblue_addresses.h", "#pragma once\n#include <rex/ppc/image.h>\n" +
 # Check the production shader list, includes and symbols with empty payloads.
 hashes = (repo / "tools/shader_cache/shader_hashes.csv").read_text()
 ids = sorted(set(re.findall(r",([A-Fa-f0-9]+)$", hashes, re.M)))
-write("shaders/shader_cache.cpp", guard + '''#include "gpu/shaders/shader_cache.h"
+write("shaders/shader_cache_ios.cpp", guard + '''#include "gpu/shaders/shader_cache.h"
 ShaderCacheEntry g_shaderCacheEntries[] = {
 ''' + "".join(f"    {{ 0x{key}, 0, 0, 0, 0, 0, nullptr }},\n" for key in ids) + '''};
 const size_t g_shaderCacheEntryCount = 0;

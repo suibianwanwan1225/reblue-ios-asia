@@ -31,8 +31,17 @@ endforeach()
 
 if(REBLUE_ASIA_ONLY AND REBLUE_VULKAN_TARGETS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     get_property(spirv_headers GLOBAL PROPERTY REBLUE_HOST_SPIRV)
-    add_custom_target(reblue_ios_inputs DEPENDS ${spirv_headers})
-    add_dependencies(reblue_ios_inputs reblue_asia_codegen reblue_shader_cache_gen)
+    set(smolv_dir "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/smol-v")
+    add_executable(reblue_check_ios_shaders EXCLUDE_FROM_ALL
+        tests/shaders/ios_cache.cpp "${smolv_dir}/source/smolv.cpp"
+        "${REBLUE_GEN_DIR}/shader_cache_ios.cpp")
+    target_include_directories(reblue_check_ios_shaders PRIVATE src
+        "${smolv_dir}/source" "${smolv_dir}/testing/external/glslang/SPIRV")
+    target_link_libraries(reblue_check_ios_shaders PRIVATE libzstd_static)
+    add_dependencies(reblue_check_ios_shaders reblue_ios_shader_cache_gen)
+    add_custom_target(reblue_ios_inputs COMMAND reblue_check_ios_shaders
+        DEPENDS ${spirv_headers} VERBATIM)
+    add_dependencies(reblue_ios_inputs reblue_asia_codegen)
 endif()
 
 if(REBLUE_BUILD_INSTALLER)

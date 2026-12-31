@@ -1,6 +1,6 @@
 # re:Blue 亚洲版 iOS 开发交接
 
-**接手先看这里。** 完整版 re:Blue 1.6.0 已在 iPhone 上运行。日志确认繁中主菜单状态，另一次启动的录屏确认进入了 3D 场景。当前优先解决[人物灰白、场景半透明](#ios-场景颜色与透明度异常)，单独追查退回桌面。两次冷启动、文字和实体手柄操作仍需按[开发计划](docs/IOS_ASIA_PLAN.md)验收。不做触屏方案。默认的苹果检查用占位入口，不能启动游戏。
+**接手先看这里。** 完整版 re:Blue 1.6.0 已在 iPhone 上运行。日志确认繁中主菜单状态，另一次启动的录屏确认进入了 3D 场景。[人物灰白、场景半透明](#ios-场景颜色与透明度异常)的修正已进入 iOS 构建流程，待用新包复测。两次冷启动、文字和实体手柄操作仍需按[开发计划](docs/IOS_ASIA_PLAN.md)验收。不做触屏方案。默认的苹果检查用占位入口，不能启动游戏。
 
 ## 开发顺序和文件入口
 
@@ -92,11 +92,13 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 | 原缓存 + [SPIRV-Cross 修复](https://github.com/KhronosGroup/SPIRV-Cross/commit/d6b093e02cdc5eeaafff6592a6365b317a9dd74b) | 14 | 0 |
 | 临时生成仅保留四点手动阴影的 SPIR-V + 6c09849 | 0 | 0 |
 
-最后一组只在临时头文件的 `shadowCmp2D` 中排除 `SampleCmpLevelZero` 分支，再用原 XenosRecomp 重编。受影响的 14 个片元程序包括 toon、normal、fur 和 glass，保留了手动读取；其余 72 个片元程序的 MSL 输出逐字一致。此为翻译阶段的诊断，未替换生产缓存或实机程序。复测时对比同一开场区域的人物、栅栏和地表，并检查阴影是否保留。
+采用最后一组方案。[生成脚本](cmake/ios_shader_common.cmake)在构建目录生成独立头文件，仅对 iOS 缓存的 SPIR-V 排除 `shadowCmp2D` 中的硬件比较，复用原四点阴影滤波。原子模块、桌面缓存和 DXIL 路径不变。若上游改动该分支，生成会停止，需重核是否还要此兼容处理。
+
+`reblue_ios_inputs` 先核对编号，再运行[主机检查](tests/shaders/ios_cache.cpp)，解码实际缓存并按指令边界拒绝深度比较。检查程序不进入应用。正式生成结果与离线实验一致，14 个受影响的片元程序包括 toon、normal、fur 和 glass，保留了手动读取；其余 72 个片元程序的 MSL 输出逐字一致。复测时对比同一开场区域的人物、栅栏和地表，并检查阴影是否保留。
 
 ## 下一步，按顺序
 
-1. 优先给 iOS 单独生成手动阴影缓存，避免改动桌面后端。重新打包时确认没有复用旧缓存。另一次启动在主菜单后收到退出通知，退出阶段还出现配置锁无法写入系统 /tmp 的警告；目前没有证据把二者归因于贴图误译。异常后先[保留日志](#在手机上排查启动问题)，再重开。
+1. 使用新生成的输入构建 iPhone 包，复测开场。另一次启动在主菜单后收到退出通知，退出阶段还出现配置锁无法写入系统 /tmp 的警告；目前没有证据把二者归因于贴图误译。异常后先[保留日志](#在手机上排查启动问题)，再重开。
 2. 若需重建，可按下方[无 Mac 构建步骤](#无-mac-时的手动构建)操作。有 Mac 时在 Windows 运行 `python tools/ios/build_inputs.py pack out/ios-private/asia-inputs.zip`，将输入包移至干净 Mac 工作区相同路径，再执行 `bash tools/ios/build.sh program`。程序编译和游戏数据合包分开，正式包在签名前就要包含 game。
 3. 用真实数据在桌面检查「新遊戲」「設定」「離開」、设置页和返回流程，注意缺字、截断、英文回退和光标对齐。新增标题行已改用游戏的 bdPushTextPrim。英文基准的 597 个键都有繁中条目，加载顺序为内置词表、已挂载内容包、用户 lang 目录。带 @game 的键先读游戏词库，取不到时显示备用文案。未引入外部字体，桌面安装向导和叠加界面仍需实测字形。
 4. 最后集中真机验收。先看画面，再用实体手柄测试 START、方向、确认、返回、断连和重连，避免卡键和重复触发。参考 [输入写入](src/engine/input/pad_writer.cpp)。蓝牙配对由 iOS 负责，项目已配置 SDL 映射库。
@@ -134,7 +136,7 @@ cmake --build out/build/win-asia --target reblue_ios_inputs reblue -j 5
 
 Windows 仅用 1280×720 窗口测试。在测试配置的 [ui] 节设置 fullscreen=false、fullscreen_exclusive=false、window_width=1280、window_height=720；[bd] 节设置 language="tw"。运行时另需已安装的数据目录。不要把别的电脑的绝对路径写进源码。
 
-iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 shader_cache.cpp、21 个 SPIR-V 头。REBLUE_IOS_INPUTS 指向主机构建的 generated 目录。REBLUE_IOS_CODEGEN_DIR 可改为本机的 ReXGlue 生成源码目录，默认 out/asia/generated。默认 REBLUE_IOS_GAME_DIR 指向已安装的 game 目录；仅开发小包用 REBLUE_IOS_EXTERNAL_GAME=ON。换模式用新构建目录。以上为输入约定，尚非验证通过的 Xcode 构建流程。
+iOS 构建需要同一源码版本下的 out/asia/generated、主机生成的 `shader_cache_ios.cpp` 和 21 个 SPIR-V 头。若只有桌面版 `shader_cache.cpp`，重新运行 `reblue_ios_inputs` 并重新打包输入，不要改名或复用旧 ZIP。REBLUE_IOS_INPUTS 指向主机构建的 generated 目录。REBLUE_IOS_CODEGEN_DIR 可改为本机的 ReXGlue 生成源码目录，默认 out/asia/generated。默认 REBLUE_IOS_GAME_DIR 指向已安装的 game 目录；仅开发小包用 REBLUE_IOS_EXTERNAL_GAME=ON。换模式用新构建目录。
 
 ## 无 Mac 时的手动构建
 
@@ -195,5 +197,6 @@ iOS 构建还需同一源码版本下的 out/asia/generated 和主机生成的 s
 | [eaa6b4b](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52541057098) | 真实输入 246 项，Intel Mac 正式构建步骤耗时 27 分 07 秒。加密回传后，Windows 合入 6049 个文件，共 12,306,366,005 字节。最终 IPA 12,327,820,060 字节，核对完整清单、文件大小、逐项 CRC、ZIP64、zh-Hant、主程序及 16 个库的 iPhoneOS arm64 标识。临时草稿和密钥已清理 | 本机 iLoader 2.4.8 解压并生成了签名，CodeResources 包含 6049 个游戏文件。7 天描述文件未列出两项内存权限。安装启动、内存预算、Metal 画面、菜单文字和实体手柄待验 |
 | 2026-12-31 真机安装（程序 eaa6b4b） | 清理空间后复用有效签名，核对 CodeResources 中 6070 项摘要。经 USB 传输 6073 个文件，InstallationProxy 返回 100% 和 Complete。查询确认 re:Blue 1.6.0 已注册为用户应用，PublicStaging 中的临时副本已释放，安装前后可用空间相差约 11.6 GiB | 开发者模式已开启。系统首次拦截启动并要求信任签名账号。需单独确认进程启动、内存、画面和手柄 |
 | 2026-12-31 真机启动（程序 eaa6b4b） | 信任后确认内置 Asia、TW、虚拟内存映射、存档挂载及 Vulkan 初始化。首条日志后 2.02 秒提交首帧、7.02 秒进入 TW 主菜单状态。重开后录屏显示 3D 场景，离线复现 14 个着色器的贴图类型错误 | 日志时间不等于点图标到实际显示的时间。退回桌面的原因、修正后的真机画面、内存峰值、设置保存和手柄验收待查 |
+| 2026-12-31 iOS 手动阴影 | Windows 的 `reblue_ios_inputs` 生成独立缓存，实测旧缓存触发 Dref 拦截，新缓存 142 个模块通过。用原版翻译器检查 86 个片元程序，误译从 14 个降为 0 个 | 需重新编译 iPhone 正式包并复测同一场景 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
