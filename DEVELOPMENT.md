@@ -235,5 +235,6 @@ iOS 构建需要同一源码版本下的 out/asia/generated、主机生成的 `s
 | 2026-12-31 开场画面复测 | 用户反馈 iPhone 上的开场画面已恢复正常。保留 1f2500c 的 iOS 专用着色器生成规则 | 本次为用户目视反馈。未独立核对安装后的程序目录，未逐项验收阴影、内存峰值或长时间运行稳定性 |
 | fd1324e、982ed34 [Apple Silicon](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52961589883) / [Intel Mac](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52962899050) | Windows 和两台 Mac 各通过 15 项基础测试，含 `hud.loading_wheel_resize`。Apple Silicon 另通过 16 项 SDK 测试，含 `ios.settings.persist`。两台 Mac 均用 Xcode 26.3 通过 iPhoneOS arm64 占位链接检查 | SDK 测试在同一进程内清除运行值、更换临时目录后从磁盘读回设置。仍需在新包上检查加载圈和冷启动后的设置 |
 | 2027-01-02 iPad 图标对照包 | 在本机用 1f2500c 画面对照程序和私人图源合包。校验两类设备、10 张图标的尺寸与像素、6049 个游戏文件、程序及运行库内容和权限，12,327,967,816 字节的 ZIP64 整包 CRC 通过 | 未签名，未在 iPad 安装。此包没有 fd1324e 和 982ed34 的代码；验证加载圈和设置保存仍需重建程序 |
+| [35543f3 苹果链接检查](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/53236168865) / 472934f 本机合包 | Windows 和 Intel Mac 各通过 16 项检查。Xcode 26.3 完成 iPhoneOS arm64 占位链接，并在 .app 中验证 10 张 PNG。另用 Pillow 在 Windows 验证替换旧图、拒绝无效图源、保留程序和权限 | 云端只使用仓库图标。本机私人图标由合包时的 `--icon` 指定。两者都还需实机检查显示效果 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。
