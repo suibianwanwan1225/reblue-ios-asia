@@ -83,6 +83,7 @@ plutil -lint "$app/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$bundle"
 test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = reblue
 test "$(plutil -extract CFBundleDevelopmentRegion raw "$app/Info.plist")" = zh-Hant
+python3 -B tests/packaging/check_app_icons.py "$app"
 prefs="$app/Settings.bundle/Root.plist"
 plutil -lint "$prefs"
 cmp res/ios/Settings.bundle/Root.plist "$prefs"

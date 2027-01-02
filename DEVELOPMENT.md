@@ -108,6 +108,12 @@ ctest --test-dir out/ios-check/linux --output-on-failure --no-tests=error
 
 **加载圈裁切。** 从手机宽屏切到 1920×1080 后，左下角加载圈只剩右半边。动画会保留上次写入的坐标；原逻辑在 16:9 时跳过写入，遗留宽屏的横向偏移。[定位逻辑](src/engine/hud/loading_wheel.h)现在每次显示都从原始位置 (80, 580) 计算，偏移归零时也重写两个轴。用例 `hud.loading_wheel_resize` 在原逻辑下复现失败，修正后通过。真机复测时在同一次启动里先看自动宽屏加载，再切 1080p 触发下一次加载。
 
+## iPhone 与 iPad 图标
+
+Ninja 构建不经过 Xcode 的资源目录处理。[Info.plist](res/ios/Info.plist.in) 显式声明 iPhone 和 iPad（`UIDeviceFamily` 为 1、2），两个方向均支持横屏。[图标生成脚本](tools/ios/app_icons.py) 按两套图标清单调用 macOS 的 sips，把独立 PNG 放在 .app 根目录。默认使用仓库的 re:Blue 图标，本机 Mac 可传 `-DREBLUE_IOS_APP_ICON=/path/to/square.png`。自定义图标使用不透明正方形，圆角交给系统。
+
+主机用 `package.app_icons` 检查设备类型和主屏尺寸，苹果链接后对成品运行 `python3 tests/packaging/check_app_icons.py path/to/reblue.app`。真机需检查桌面、搜索、系统设置里的图标，以及 iPad 是否原生横屏启动。签名需要覆盖目标设备，不能直接复用仅登记了 iPhone 的描述文件。
+
 ## iOS 画面设置保存
 
 「儲存設定」会立即调用 `SettingsRegistry::Save`，但旧版真机日志报告无法在系统 `/tmp` 建立配置锁。SDK 获取锁最多尝试 100 次、每次间隔 20 ms，失败后还未写入文件。[启动时](src/reblue_app.cpp)用 Foundation 解析本次沙盒的临时目录，通过[进程内的 XDG_RUNTIME_DIR](src/platform/ios_settings.h)供 SDK 放置锁文件。配置仍写入 `Documents/profiles/default/reblue.toml`，不依赖临时文件在下次启动时存在。

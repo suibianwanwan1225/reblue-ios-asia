@@ -1,5 +1,7 @@
 # Shared between the app and the asset-free iPhoneOS link check.
 set(REBLUE_MOLTENVK_XCFRAMEWORK "" CACHE PATH "Dynamic iOS MoltenVK.xcframework")
+set(REBLUE_IOS_APP_ICON "${CMAKE_CURRENT_LIST_DIR}/../res/reblue.png" CACHE FILEPATH
+    "Square PNG for the iPhone and iPad app icons")
 function(reblue_ios_platform target)
     set(platform "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/platform")
     target_sources(${target} PRIVATE
@@ -8,6 +10,15 @@ function(reblue_ios_platform target)
     target_sources(${target} PRIVATE "${preferences}")
     set_source_files_properties("${preferences}" PROPERTIES
         MACOSX_PACKAGE_LOCATION "Resources/Settings.bundle")
+    # Ninja does not run Xcode's asset catalog step. Stage standalone icons
+    # before signing, including for the app built with public link fixtures.
+    find_program(PYTHON3 python3 REQUIRED)
+    set(icons "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/ios/app_icons.py")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+        "${icons}" "${REBLUE_IOS_APP_ICON}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../res/ios/Info.plist.in")
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${PYTHON3}" "${icons}" "${REBLUE_IOS_APP_ICON}" "$<TARGET_BUNDLE_DIR:${target}>"
+        VERBATIM)
     # rex/platform/native_window.h includes rex/types.h (std::byteswap).
     set_target_properties(${target} PROPERTIES
         OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED YES OBJCXX_EXTENSIONS OFF

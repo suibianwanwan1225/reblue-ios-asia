@@ -23,6 +23,8 @@ add_test(NAME embed.resize COMMAND "${CMAKE_COMMAND}"
 
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME package.app_icons COMMAND "${Python3_EXECUTABLE}" -B -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/check_app_icons.py")
     add_test(NAME package.build_inputs COMMAND "${Python3_EXECUTABLE}" -B -X utf8
         "${CMAKE_CURRENT_SOURCE_DIR}/packaging/test_build_inputs.py")
 else()
