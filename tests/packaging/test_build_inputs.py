@@ -1,6 +1,8 @@
 """Exercise the Windows preflight with synthetic metadata only."""
 
 import csv
+import importlib.util
+import io
 import plistlib
 from pathlib import Path
 import struct
@@ -155,21 +157,26 @@ class PreflightTest(unittest.TestCase):
             self.assertFalse(dest.exists())
             self.assertFalse((self.root / "outside").exists())
 
-    def test_assemble_local_ipa(self):
-        source, output = self.root / "program.zip", self.root / "installed.ipa"
+    def make_program(self, source, bundle):
         prefix = package_ipa.APP
         exe = zipfile.ZipInfo(prefix + "reblue")
         exe.create_system = 3
         exe.external_attr = 0o100755 << 16
+        with zipfile.ZipFile(source, "w") as app:
+            app.writestr(prefix + "Info.plist", plistlib.dumps({
+                "CFBundleIdentifier": bundle, "CFBundleExecutable": "reblue",
+                "CFBundleSupportedPlatforms": ["iPhoneOS"]}))
+            app.writestr(exe, b"synthetic")
+            for item in ("Settings.bundle/Root.plist", "gamecontrollerdb.txt",
+                         "Frameworks/librexkernel.dylib", "Frameworks/MoltenVK.framework/MoltenVK"):
+                app.writestr(prefix + item, b"stub")
+        return exe
+
+    def test_assemble_local_ipa(self):
+        source, output = self.root / "program.zip", self.root / "installed.ipa"
+        prefix = package_ipa.APP
         for bundle in ("local.reblue.check", "local.reblue.asia"):
-            with zipfile.ZipFile(source, "w") as app:
-                app.writestr(prefix + "Info.plist", plistlib.dumps({
-                    "CFBundleIdentifier": bundle, "CFBundleExecutable": "reblue",
-                    "CFBundleSupportedPlatforms": ["iPhoneOS"]}))
-                app.writestr(exe, b"synthetic")
-                for item in ("Settings.bundle/Root.plist", "gamecontrollerdb.txt",
-                             "Frameworks/librexkernel.dylib", "Frameworks/MoltenVK.framework/MoltenVK"):
-                    app.writestr(prefix + item, b"stub")
+            exe = self.make_program(source, bundle)
             if bundle == "local.reblue.check":
                 with self.assertRaisesRegex(ValueError, "占位"):
                     package_ipa.package(source, self.game, output)
@@ -193,6 +200,34 @@ class PreflightTest(unittest.TestCase):
             app.getinfo(exe.filename).external_attr = 0o100644 << 16
             with self.assertRaisesRegex(ValueError, "可执行权限"):
                 package_ipa.check_program(app)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "optional --icon requires Pillow")
+    def test_custom_ipa_icon(self):
+        from PIL import Image
+        source, output = self.root / "program.zip", self.root / "installed.ipa"
+        prefix = package_ipa.APP
+        exe = self.make_program(source, "local.reblue.asia")
+        with zipfile.ZipFile(source, "a") as app:
+            app.writestr(prefix + "AppIcon60x60@3x.png", b"old")
+        icon = self.root / "测试图标.png"
+        for size, color in [((180, 200), "navy"), ((180, 180), (0, 0, 0, 0))]:
+            Image.new("RGBA", size, color).save(icon)
+            with self.assertRaisesRegex(ValueError, "正方形|不透明"):
+                package_ipa.package(source, self.game, output, icon)
+            self.assertFalse(output.exists())
+        Image.new("RGB", (256, 256), "#2065cf").save(icon)
+        package_ipa.package(source, self.game, output, icon)
+        with zipfile.ZipFile(output) as app:
+            self.assertEqual(len(set(app.namelist())), len(app.namelist()))
+            info = plistlib.loads(app.read(prefix + "Info.plist"))
+            self.assertEqual(info["UIDeviceFamily"], [1, 2])
+            self.assertEqual(info["CFBundleIdentifier"], "local.reblue.asia")
+            self.assertEqual(app.getinfo(exe.filename).external_attr, exe.external_attr)
+            self.assertEqual(app.read(exe.filename), b"synthetic")
+            for name, pixels in [("60x60@3x", 180), ("76x76@2x", 152), ("83.5x83.5@2x", 167)]:
+                with Image.open(io.BytesIO(app.read(prefix + f"AppIcon{name}.png"))) as png:
+                    self.assertEqual(png.size, (pixels, pixels))
+                    self.assertEqual(png.getpixel((0, 0)), (32, 101, 207))
 
     def test_failed_dispatch_removes_only_owned_secret_and_draft(self):
         work = self.root / "probe"

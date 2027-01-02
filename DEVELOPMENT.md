@@ -114,6 +114,14 @@ Ninja 构建不经过 Xcode 的资源目录处理。[Info.plist](res/ios/Info.pl
 
 主机用 `package.app_icons` 检查设备类型和主屏尺寸，苹果链接后对成品运行 `python3 tests/packaging/check_app_icons.py path/to/reblue.app`。真机需检查桌面、搜索、系统设置里的图标，以及 iPad 是否原生横屏启动。签名需要覆盖目标设备，不能直接复用仅登记了 iPhone 的描述文件。
 
+**Windows 本机换图标。** 在安装了 Pillow 9.1+ 的 Python 环境下，给[合包命令](tools/ios/package_ipa.py)加 `--icon`。给出正方形、不透明的静态 PNG，建议 1024×1024。只重写未签名程序 ZIP 的副本，先替换图标和设备声明，再加入一次本机 game 目录。图源不进云端编译输入。不传参数则保持原始程序包内容，无需 Pillow。
+
+```powershell
+python tools/ios/package_ipa.py out/ios-private/first-asia/program.zip D:/reblue/game out/ios-private/reblue-ipad.ipa --icon D:/reblue/private/AppIcon.png
+```
+
+图标替换不更新游戏程序。复用旧 ZIP 时，确认它是否包含本轮需要回归的代码。可用 `python -B tests/packaging/test_build_inputs.py PreflightTest.test_custom_ipa_icon -v` 验证本机替换和权限保留（未装 Pillow 时跳过）。
+
 ## iOS 画面设置保存
 
 「儲存設定」会立即调用 `SettingsRegistry::Save`，但旧版真机日志报告无法在系统 `/tmp` 建立配置锁。SDK 获取锁最多尝试 100 次、每次间隔 20 ms，失败后还未写入文件。[启动时](src/reblue_app.cpp)用 Foundation 解析本次沙盒的临时目录，通过[进程内的 XDG_RUNTIME_DIR](src/platform/ios_settings.h)供 SDK 放置锁文件。配置仍写入 `Documents/profiles/default/reblue.toml`，不依赖临时文件在下次启动时存在。
@@ -226,5 +234,6 @@ iOS 构建需要同一源码版本下的 out/asia/generated、主机生成的 `s
 | 2026-12-31 对照包签名和传输 | 签名后的主程序含一份新缓存、不含原缓存。CodeResources 中 6070 个 SHA-256 摘要全部核对通过；与原签名清单相比，只有 16 个库和描述文件的摘要变化。USB 读回手机暂存的主程序和签名清单，均与签名副本逐字节一致 | 使用相同应用标识和签名团队覆盖安装。最后阶段 USB 服务未能列出设备，未取得安装完成回执 |
 | 2026-12-31 开场画面复测 | 用户反馈 iPhone 上的开场画面已恢复正常。保留 1f2500c 的 iOS 专用着色器生成规则 | 本次为用户目视反馈。未独立核对安装后的程序目录，未逐项验收阴影、内存峰值或长时间运行稳定性 |
 | fd1324e、982ed34 [Apple Silicon](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52961589883) / [Intel Mac](https://github.com/suibianwanwan1225/reblue-ios-asia/actions/runs/52962899050) | Windows 和两台 Mac 各通过 15 项基础测试，含 `hud.loading_wheel_resize`。Apple Silicon 另通过 16 项 SDK 测试，含 `ios.settings.persist`。两台 Mac 均用 Xcode 26.3 通过 iPhoneOS arm64 占位链接检查 | SDK 测试在同一进程内清除运行值、更换临时目录后从磁盘读回设置。仍需在新包上检查加载圈和冷启动后的设置 |
+| 2027-01-02 iPad 图标对照包 | 在本机用 1f2500c 画面对照程序和私人图源合包。校验两类设备、10 张图标的尺寸与像素、6049 个游戏文件、程序及运行库内容和权限，12,327,967,816 字节的 ZIP64 整包 CRC 通过 | 未签名，未在 iPad 安装。此包没有 fd1324e 和 982ed34 的代码；验证加载圈和设置保存仍需重建程序 |
 
 每次交接更新本页的下一步和进度表，记录提交、平台、命令、失败位置和已验证范围。只提交源码及脱敏说明；本机数据、生成文件、构建目录、签名文件、凭据和原始日志不进 Git。上游发布工作流依赖其私有资源，不用它验证个人仓库。

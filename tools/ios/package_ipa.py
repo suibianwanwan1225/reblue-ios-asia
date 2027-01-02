@@ -1,6 +1,7 @@
 """Add local game files to an unsigned program ZIP, preserving Mach-O permissions."""
 
 import argparse
+from copy import copy
 import os
 from pathlib import Path
 import plistlib
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import zipfile
 
+from app_icons import local_icons
 from check_build_inputs import check_game
 
 APP = "Payload/reblue.app/"
@@ -70,18 +72,40 @@ def check_program(archive):
         raise ValueError("程序包校验失败")
 
 
-def package(program, game, output):
+def stage_program(program, target, icon):
+    # Only rewrite the small unsigned program ZIP, never the multi-GB game data.
+    with zipfile.ZipFile(program) as archive:
+        check_program(archive)
+        if icon is None:
+            shutil.copyfile(program, target)
+            return
+        plist = APP + "Info.plist"
+        info = plistlib.loads(archive.read(plist))
+        icons = local_icons(icon, info)
+        with zipfile.ZipFile(target, "x") as result:
+            for entry in archive.infolist():
+                if entry.filename == plist:
+                    result.writestr(copy(entry), plistlib.dumps(info, sort_keys=False))
+                elif entry.filename.removeprefix(APP) not in icons:
+                    with archive.open(entry) as src, result.open(copy(entry), "w") as dst:
+                        shutil.copyfileobj(src, dst)
+            for name, png in icons.items():
+                entry = zipfile.ZipInfo(APP + name)
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                result.writestr(entry, png)
+
+
+def package(program, game, output, icon=None):
     if output.exists() or output.resolve().is_relative_to(game.resolve()):
         raise ValueError("选择 game 目录外的新文件，禁止覆盖已有文件")
     files = list(game_files(game))
     check_game(game)
-    with zipfile.ZipFile(program) as archive:
-        check_program(archive)
     output.parent.mkdir(parents=True, exist_ok=True)
     # Append directly to a temporary copy of the small app. No staging copy of game.
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
         target = Path(scratch) / "reblue.ipa"
-        shutil.copyfile(program, target)
+        stage_program(program, target, icon)
         with zipfile.ZipFile(target, "a", allowZip64=True) as ipa:
             for path, member in files:
                 ipa.write(path, member)
@@ -97,8 +121,9 @@ if __name__ == "__main__":
     cli.add_argument("program", type=Path)
     cli.add_argument("game", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--icon", type=Path, help="本机正方形 PNG，替换 iPhone 和 iPad 图标（需 Pillow）")
     args = cli.parse_args()
     try:
-        package(args.program, args.game, args.output)
+        package(args.program, args.game, args.output, args.icon)
     except (OSError, ValueError, zipfile.BadZipFile, plistlib.InvalidFileException) as exc:
         sys.exit(f"打包失败：{exc}")
